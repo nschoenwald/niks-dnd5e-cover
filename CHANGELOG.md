@@ -1,5 +1,9 @@
 # Changelog
 
+## [14.1.3] - 2026-12-16
+### Changed
+- **Hover Label**: Tells Nik's DnD5e Tweaks' Armor Class on Hover which cover it shows, so the AC label can show the AC with the cover bonus, e.g. "AC 17+2" (needs Nik's DnD5e Tweaks 14.173.0).
+
 ## [14.1.2] - 2026-12-16
 ### Changed
 - **Cover Notes in Roll Dialogs**: The cover is chosen with a row of buttons (None, Half, Three Quarters, Total) instead of a menu.

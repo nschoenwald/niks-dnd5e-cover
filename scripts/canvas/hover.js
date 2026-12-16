@@ -5,6 +5,7 @@
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's canvas/hover)
  * @updated v14.1.1 (the label is only rebuilt when its content or place changes)
+ * @updated v14.1.3 (`data-ndc-cover` on the label: the cover level, for Armor Class on Hover)
  *
  * The label is a `.waypoint-label.hover-distance-label` in `#hud #measurement`, positioned with `--position-x`,
  * `--position-y`, `--transformX`, `--transformY` and `--ui-scale`, 16px (× UI scale) from the token, with the cover
@@ -175,6 +176,8 @@ function refreshTokenLabel(token) {
     const label = document.createElement("div");
     label.classList.add("waypoint-label", "hover-distance-label", "ndc-hover-label");
     label.dataset.ndcKey = key;
+    // The cover level, for other modules: Armor Class on Hover shows the AC as "base+bonus" from it
+    label.dataset.ndcCover = cover;
     if (showDistance) {
         const icon = document.createElement("i");
         icon.className = "icon fa-solid fa-ruler";
