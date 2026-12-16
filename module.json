@@ -1,77 +1,79 @@
 {
-  "id": "simplecover5e",
-  "title": "Simple Cover 5e",
-  "version": "2.3.1",
-  "authors": [
-    {
-      "name": "Peterlankton",
-      "url": "https://github.com/Kapuzenjoe",
-      "discord": "peter_lankton",
-      "ko-fi": "https://ko-fi.com/peterlankton86911",
-      "flags": {}
-    }
-  ],
-  "languages": [
-    {
-      "lang": "en",
-      "name": "English",
-      "path": "lang/en.json",
-      "flags": {}
-    },
-    {
-      "lang": "de",
-      "name": "Deutsch",
-      "path": "lang/de.json",
-      "flags": {}
-    },
-    {
-      "lang": "ja",
-      "name": "日本語",
-      "path": "lang/ja.json",
-      "flags": {}
-    }
-  ],
+  "id": "niks-dnd5e-cover",
+  "title": "Nik's DnD5e Cover",
+  "description": "Works out cover for D&D 5e attacks and Dexterity saving throws from walls, creatures and Cover Obstacle regions, with a hover label for cover and distance. A rewrite of Simple Cover 5e by Peterlankton, for Nik's Tweaks.",
+  "url": "https://github.com/nschoenwald/niks-dnd5e-cover",
+  "manifest": "https://github.com/nschoenwald/niks-dnd5e-cover/releases/latest/download/module.json",
+  "download": "https://github.com/nschoenwald/niks-dnd5e-cover/releases/latest/download/module.zip",
+  "bugs": "https://github.com/nschoenwald/niks-dnd5e-cover/issues",
+  "version": "14.0.0",
   "compatibility": {
-    "minimum": "14",
-    "maximum": "14",
-    "verified": "14"
+    "minimum": "14.371",
+    "verified": "14.371",
+    "maximum": "14"
   },
-  "esmodules": [
-    "scripts/module.mjs"
-  ],
-  "styles": [
-    "css/style.css"
-  ],
-  "flags": {
-    "hotReload": {
-      "extensions": [
-        "css",
-        "hbs"
-      ],
-      "paths": [
-        "css",
-        "templates"
-      ]
-    }
-  },
+  "socket": false,
   "relationships": {
     "systems": [
       {
         "id": "dnd5e",
         "type": "system",
         "compatibility": {
-          "minimum": "6.0.0"
+          "minimum": "6.1.2",
+          "verified": "6.1.2",
+          "maximum": "6.1.99"
         }
+      }
+    ],
+    "requires": [
+      {
+        "id": "niks-foundry-tweaks",
+        "type": "module",
+        "manifest": "https://github.com/nschoenwald/niks-foundry-tweaks/releases/latest/download/module.json",
+        "compatibility": {
+          "minimum": "14.32.0"
+        }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "niks-dnd5e-tweaks",
+        "type": "module",
+        "manifest": "https://github.com/nschoenwald/niks-dnd5e-tweaks/releases/latest/download/module.json",
+        "reason": "Armor Class on Hover shows the cover icon of the hover label next to the AC."
+      }
+    ],
+    "conflicts": [
+      {
+        "id": "simplecover5e",
+        "type": "module",
+        "reason": "Nik's DnD5e Cover replaces Simple Cover 5e and takes over its settings, Cover Obstacle regions and effects."
       }
     ]
   },
+  "authors": [
+    {
+      "name": "nikolai.sw"
+    },
+    {
+      "name": "Peterlankton",
+      "url": "https://github.com/Kapuzenjoe"
+    }
+  ],
+  "languages": [
+    { "lang": "en", "name": "English", "path": "lang/en.json" },
+    { "lang": "de", "name": "Deutsch", "path": "lang/de.json" },
+    { "lang": "ja", "name": "日本語", "path": "lang/ja.json" }
+  ],
   "documentTypes": {
     "RegionBehavior": {
       "coverObstacle": {}
     }
   },
-  "url": "https://github.com/Kapuzenjoe/simplecover5e",
-  "manifest": "https://github.com/Kapuzenjoe/simplecover5e/releases/latest/download/module.json",
-  "download": "https://github.com/Kapuzenjoe/simplecover5e/releases/download/2.3.1/module.zip",
-  "description": "Simple Cover 5e automatically evaluates cover for the DnD5e system in Foundry VTT during attack rolls and saving throws."
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    "styles/style.css"
+  ]
 }

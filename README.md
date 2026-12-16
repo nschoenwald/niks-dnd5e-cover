@@ -1,203 +1,114 @@
-<img src="docs/banner.png" alt="Simple Cover 5e — Geometric Cover on Any Grid · Automatic Attack & Save Cover · Cover Rules, Feats & Flags · Library API & Midi-QOL Support" width="100%">
+# Nik's DnD5e Cover
 
-![Static Badge](https://img.shields.io/badge/Foundry-v14-informational)
-![Static Badge](https://img.shields.io/badge/Dnd5e-v6.0-informational)
+Works out cover for D&D 5e attacks and Dexterity saving throws: walls, creatures and Cover Obstacle regions between attacker and target give Half, Three-Quarters or Total Cover, following the DMG 2024. The bonus goes into the roll, the roll dialog shows it, and the target gets the matching cover condition. Hovering a token shows its cover and distance.
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/peterlankton86911)
+A rewrite of [Simple Cover 5e](https://github.com/Kapuzenjoe/simplecover5e) 2.3.1 by Peterlankton, with its bugs fixed, a faster cover engine, and its settings in the Tweaks dashboard. It replaces Simple Cover 5e and takes over its settings, Cover Obstacle regions and cover effects (see [Moving from Simple Cover 5e](#moving-from-simple-cover-5e)).
 
-**Simple Cover 5e** works out cover for attacks and saving throws in the dnd5e system and applies it to the
-roll.
+Requires **Nik's Foundry Tweaks** (14.32.0 or later). The settings are in the Tweaks dashboard (Configure Settings → Nik's Foundry Tweaks), on the **Cover** tab.
 
-Cover is measured on the scene itself, following the DMG 2024 (5.5 Rules). The module traces lines from the
-attacker to the target, and walls, creatures, and Regions in the way block them. The share of blocked lines
-sets Half Cover or Three-Quarters Cover. Walls that block every line add Total Cover, but only if no part of
-the target can be reached.
+## Installation
 
-The bonus goes straight into the roll, as a higher AC or as a bonus on Dexterity saving throws. It works on
-square, hex, and gridless scenes.
+This module isn't in Foundry's package browser. To install it, open **Add-on Modules** on Foundry's setup screen, click **Install Module**, paste this URL into **Manifest URL** and click **Install**:
 
-## Contents
+```
+https://github.com/nschoenwald/niks-dnd5e-cover/releases/latest/download/module.json
+```
 
-- [Getting Started](#getting-started)
-- [Cover Evaluation](#cover-evaluation)
-- [Cover Rules](#cover-rules)
-- [Automation](#automation)
-- [Hover & Debug](#hover--debug)
-- [Compatibility](#compatibility)
-- [Settings](#settings)
-- [Credits & License](#credits--license)
+## Cover Automation
 
----
+When you roll an attack against your targets, or a creature rolls a Dexterity saving throw, the module works out cover:
 
-## Getting Started
+- **Attacks.** Each target gets its own result. Its AC in the chat card includes the cover bonus (+2 Half, +5 Three-Quarters); with one target, the roll's target AC does too. Changing the attack mode in the roll dialog works cover out again.
+- **Saving throws.** Cover is measured from the caster, or for a placed area (cone, line, sphere…) from its point of origin. Areas that target a space, walls and rings get no cover. Total Cover stops a Dexterity saving throw with a notice.
+- **Roll dialog.** A **Cover** note per target shows the result, with a menu to change it for this roll (**Cover Notes in Roll Dialogs**: off, only when there is cover, or always).
+- **Cover Change Indicators.** The GM sees a warning icon on the chat card when a roller changed the cover in the dialog.
+- **Cover conditions.** The target gets dnd5e's Half, Three-Quarters or Total Cover condition. Players' rolls ask the GM to set it, so a GM has to be connected; a player can only change the cover of creatures they own or target.
+- **Clearing.** The conditions can clear on turn change or end of combat, and when a token moves in combat, for the combatants, every token of the scene, or only player-owned tokens (**Whose Cover Is Cleared**). The **Remove Cover Effects** button in the Token controls clears them on demand (GM).
+- **Only in Combat** limits all of this to running encounters. **No Cover from Areas of Effect** skips cover for areas cast at range, or for all areas.
 
-Activate the module in a dnd5e world. There is nothing to set up: target a token and roll an attack, or let a
-spell force a Dexterity saving throw, and the module evaluates cover for you.
+With **Cover Automation** off (Simple Cover's Library Mode), nothing happens on rolls; other modules and macros can still ask for cover through the [API](#for-other-modules). When midi-qol calculates cover with another module (its Cover Calculation set to anything but None or dnd5e status), the automation steps aside on its own.
 
-The result shows up in the roll dialog and as a cover condition on the target, see [Automation](#automation).
-Everything else is optional, see [Settings](#settings).
+## Cover from Creatures
 
----
+Other creatures block Cover Lines as 3D bodies with their token shape. Hidden, defeated and ethereal creatures, creatures with 0 max HP and tokens without an actor don't. A mount doesn't block its own rider's lines (with Nik's Rideable or Rideable).
 
-## Cover Evaluation
+- **Cover from Creatures**: the most cover a creature can give (default Three-Quarters Cover; DMG 2024: Half Cover).
+- **Allies Don't Give Cover**: creatures of the attacker's disposition don't block.
+- **Height of Prone Creatures**: prone creatures count as one size smaller, or as half their height.
 
-- **Cover Lines.** The module picks the attacker corner with the clearest view and traces a line to each
-  corner of the target.
-- **Grids.** On gridless scenes tokens count as squares or circles, and large tokens are sampled at several
-  points to approximate a multi-space footprint.
-  A square target has 4 Cover Lines, a hex 6, and a gridless circle 8. One blocked line gives Half Cover.
-  Three-Quarters Cover needs 3 of 4 blocked lines, 4 of 6, or 6 of 8.
-- **Walls.** Walls that block movement block Cover Lines. Walls that block sight can count instead (see
-  [Settings](#settings)).
-- **Creatures.** Other creatures block lines as 3D bodies with their real token shape. Hidden and defeated
-  creatures, ethereal ones, and creatures with 0 max HP are ignored.
-- **Height and Elevation.** Lines run in 3D. A creature's height comes from the token's depth and the scene's
-  grid distance. Prone creatures can count as smaller (see [Settings](#settings)). Each line is tested at
-  several heights of the target. The DMG 2024 procedure is two-dimensional, so the vertical check uses the
-  PHB 2024 definition: a blocker has to hide at least half of the target's height for Half Cover and at
-  least three quarters for Three-Quarters Cover.
-- **Cover Obstacle Regions.** Add the Cover Obstacle behavior to a Region and it blocks Cover Lines like a
-  creature would, for terrain that is neither a wall nor a token. The GM sets the highest cover it grants,
-  Half Cover, Three-Quarters Cover, or Total Cover.
-- **Obstacle filters.** Target tokens of chosen sizes or creature types ignore the obstacle.
-- **Inside a Region.** When attacker and target both stand inside, Interior Block Distance decides. 0 always
-  blocks, a larger value blocks once the two are farther apart, and Infinite never blocks.
-- **Walls.** The reach check for Total Cover starts at the attacker's vision origin, like Foundry's own
-  line of sight.
+## Walls
 
-The screenshots show the debug overlay (see [Hover & Debug](#hover--debug)).
+Walls that block movement give cover (**Walls That Give Cover**: or walls that block sight). Total Cover from walls only counts when no part of the target can be seen from the attacker's vision origin; otherwise it becomes Three-Quarters Cover. Scene levels, surfaces and Wall Height bounds are respected.
 
-<table>
-  <tr>
-    <td width="40%">
-      <strong>Wall blocking a Cover Line</strong><br>
-      <img src="docs/example-wall-los-debug.png" alt="Cover Lines from an attacker to a target with one line blocked at a wall corner" width="100%">
-    </td>
-    <td width="60%">
-      <strong>Height difference between tokens</strong><br>
-      <img src="docs/example-hover-cover-distance.png" alt="Attacker, a creature in between, and a target with a +5 ft label and clear Cover Lines" width="100%">
-    </td>
-  </tr>
-</table>
-<table>
-  <tr>
-    <td>
-      <strong>Elevation-aware cover and LoS</strong><br>
-      <img src="docs/example-elevation-los-cover.png" alt="Cover debug lines showing elevated attacker and target sampling with scene levels" width="100%">
-    </td>
-  </tr>
-</table>
+**Cover Obstacle regions.** Add the Cover Obstacle behavior to a region for terrain that is neither a wall nor a creature: it blocks Cover Lines up to the cover it is set to give, can ignore targets of chosen sizes or creature types, and has an **Interior Block Distance** for creatures inside it (0 always blocks, a larger value blocks once attacker and target are farther apart, Infinite never). An attacker inside the region is covered by the interior rule up to where its line leaves the region.
 
----
+## Cover Engine
+
+The module traces Cover Lines from the attacker corner with the clearest view to each corner of the target: 4 on square grids, 6 on hex grids, 8 for round tokens on gridless scenes. One blocked line gives Half Cover; 3 of 4, 4 of 6 or 6 of 8 give Three-Quarters Cover. Lines run in 3D and are tested at several heights of the target: a blocker has to hide at least half of the target's height for Half Cover and three quarters for Three-Quarters Cover (PHB 2024).
+
+- **Corners Behind Walls**: how target corners that the token's own movement can't reach (e.g. a token pressed against a wall) count: left out when other corners are free (Dynamic), as blocked, or as clear.
+- **Attacker / Target / Blocking Creature Inset**: how far the corners are moved inward, so lines that only graze a wall end or a creature's edge don't count.
+
+## Gridless Scenes
+
+- **Gridless Distance**: the hover label's distance from edge to center (default) or edge to edge.
+- **Gridless Token Shape**: new tokens on gridless scenes get a square or round shape, which the cover engine uses. Choosing a shape asks whether to change the existing tokens of the current or of every gridless scene.
+
+## Hover Label
+
+Select one of your tokens and hover another: a label in the style of the ruler shows the hovered token's cover against yours and the distance between them, elevation included. The GM sets what the label shows for everyone (off, cover only, or cover and distance); each player can turn it off for themselves and choose **Keep Labels on Targets**, the label position (above, on or below the token) and an offset. Labels refresh when tokens move, doors open or conditions change.
+
+With Nik's DnD5e Tweaks' **Armor Class on Hover**, the cover icon moves into the AC label.
+
+## Debug Lines
+
+**Cover Debug Lines** draws every evaluated Cover Line for the GM (green clear, yellow Half, orange Three-Quarters, red Total), the token shapes of attacker, target and blocking creatures, the line-of-sight points, and an icon for what blocks each line. Players never see them: they would show hidden creatures.
 
 ## Cover Rules
 
-The rules apply after the geometry and can change or skip the result. The Wiki lists every rule and flag
-under [Cover Rules](https://github.com/Kapuzenjoe/simplecover5e/wiki/Cover-Rules).
+After the geometry, rules can lower or skip the cover:
 
-- **Cover levels.** Half Cover adds +2 and Three-Quarters Cover +5 to AC and to Dexterity saving throws. A
-  target with Total Cover can't be targeted directly.
-- **Feats and items.** Sharpshooter (ranged weapon attacks), Spell Sniper (spell attacks), and Sacred Flame
-  ignore Half and Three-Quarters Cover, but not Total Cover. An equipped and attuned Wand of the War Mage
-  ignores Half Cover on spell attacks.
-- **Active Effect rules.** Reduce Target's Cover and Increase Own Cover change cover for attacks, saving
-  throws, or both. They take 1 to 3 steps and can be limited by cover level, roll data, or a condition on the
-  effect. The older actor flags still work, are deprecated, and will be removed in 3.0.
-- **Optional rules.** The cover level that creatures grant can be chosen, and friendly tokens can be ignored
-  as blockers (see [Settings](#settings)).
+- **Built in.** Sharpshooter (ranged weapon attacks), Spell Sniper (spell attacks) and Sacred Flame ignore Half and Three-Quarters Cover. An equipped and attuned Wand of the War Mage ignores Half Cover on spell attacks. Items are recognised by their identifier.
+- **Ignore Cover** item property: the item's attacks ignore Half and Three-Quarters Cover.
+- **Active Effect changes.** **Reduce Target's Cover** (on the attacker) and **Increase Own Cover** (on the target) change cover by 1 to 3 steps for attacks, saving throws or both, optionally only for some cover levels or when a roll data condition holds (`@niks-dnd5e-cover.cover` is the cover being changed).
+- Simple Cover's deprecated actor flags still work; the GM gets a notice naming the actors that use them.
 
----
+## Moving from Simple Cover 5e
 
-## Automation
+Turn Simple Cover 5e off and this module on (the two conflict). When a GM starts the world, the module once:
 
-Automation covers rolls, conditions, and clean-up. Library Mode turns all of it off (see
-[Compatibility](#compatibility)).
+- copies Simple Cover's world settings (Library Mode becomes **Cover Automation**, switched the other way); each user's hover label settings are copied when they log in;
+- recreates Simple Cover's Cover Obstacle region behaviors as this module's, with the same settings;
+- switches Active Effect changes of type Simple Cover 5e (Increase Own Cover, Reduce Target's Cover) on world actors, their items, world items and unlinked tokens to this module's types. Items in compendiums are not changed.
 
-- **Rolls.** Every target of an attack gets its own result, and the target AC in the chat card follows. Total
-  Cover stops a Dexterity saving throw with a notice.
-- **Area effects.** Cover for an area effect is measured from the effect's origin, the placed template,
-  instead of from the caster. Effects that target a space, and wall and ring templates, are not evaluated.
-  Ignore Cover: AoE Templates can skip ranged or all area effects as well.
-- **Roll dialog.** The Cover note in attack and saving throw dialogs follows Cover Hints, and the roller can
-  change the level before rolling.
-- **GM indicator.** With GM Chat Cover Change Indicators on, the GM sees a warning icon with a tooltip on the
-  target row or on the saving throw total when the level was changed in the dialog.
-- **Cover conditions.** The target gets the matching dnd5e cover condition. The active GM's client applies it,
-  so a GM has to be connected.
-- **Clean-up.** Conditions can clear when the combat turn changes or ends, or when a token moves during
-  combat, for the tokens set by Cover Removal Scope. A GM button in the Token controls removes cover on demand.
-- **Combat only.** Apply Cover Only In Combat limits the automation to active encounters.
-
-<table>
-  <tr>
-    <td>
-      <strong>Attack roll cover note</strong><br>
-      <img src="docs/example-attack-roll-cover-dialog.png" alt="Attack roll dialog showing a Half Cover note with active debug cover lines" width="100%">
-    </td>
-  </tr>
-</table>
-<table>
-  <tr>
-    <td>
-      <strong>GM cover change indicator</strong><br>
-      <img src="docs/example-gm-cover-change-indicator.png" alt="GM chat card showing a cover change warning tooltip on the target row" width="360">
-    </td>
-  </tr>
-</table>
-
----
-
-## Hover & Debug
-
-- **Hover label.** Select one token and hover another to see the hovered token's cover icon and the distance
-  between the two, in the style of the core ruler label. The distance includes elevation.
-  Persistent Target Labels keeps the label on your targeted tokens.
-- **Debug overlay.** Show Cover Debug Lines draws the evaluated Cover Lines, green when clear, yellow for Half
-  Cover, orange for Three-Quarters Cover, and red for Total Cover. It also outlines the token shapes used for
-  attacker, target, and blocking creatures and marks the line-of-sight sample points. Lines also show an icon
-  for the wall, Region, or creature that blocks them and the estimated share of the target's height that is
-  blocked.
-
-<table>
-  <tr>
-    <td>
-      <strong>Hover label and debug overlay</strong><br>
-      <img src="docs/example-gridless-large-token-debug.png" alt="Hover label with distance and cover icon on a large gridless token, with debug lines and circular sample cells" width="100%">
-    </td>
-  </tr>
-</table>
-
----
+Roll data conditions that use `@simplecover5e.cover` keep working. Macros only need the new module id.
 
 ## Compatibility
 
-- **Library Mode and API.** Library Mode switches off the automation and leaves the cover calculation to other
-  modules and macros. The API returns cover for one or several targets, line of sight, and token distance, and
-  it can add a note to a roll dialog. A ready hook tells a module when the API is available. Every call is
-  listed on the Wiki page [API](https://github.com/Kapuzenjoe/simplecover5e/wiki/API).
-- **Midi-QOL.** Official integration with Midi-QOL v13.0.30 and later. With Midi-QOL's cover calculation set
-  to Simple Cover 5e, the module only provides the cover while Midi-QOL runs the workflow.
-- **RSReforged.** Compatible with RSReforged v4.13.4 and later, the successor to Ready Set Roll.
-- **Wall Height.** A wall with top and bottom bounds only blocks a line if its height range covers the
-  vertical span of the line, from the attacker's body center to the target point.
-  For low walls and other objects that should grant cover, use a Cover Obstacle Region.
-- **Rideable.** A mount carrying riders doesn't block Cover Lines.
-- **Hide NPC Names.** Cover notes in roll dialogs show the replacement name of a hidden NPC.
-- **Dynamic Active Effects.** The deprecated cover flags appear in the effect editor with a name and description.
+- **midi-qol**: midi-qol's integration only knows Simple Cover 5e, so midi's own cover calculation can't use this module yet. With midi-qol set to another cover calculator, this module's automation steps aside.
+- **Nik's Wall Height** and **Wall Height**: Cover Lines and line of sight respect wall heights.
+- **Nik's Rideable / Rideable**: a mount doesn't give cover against its rider.
+- **Nik's Hide NPC Names / Hide NPC Names**: the roll dialog shows a hidden NPC's replacement name.
+- **Nik's DnD5e Tweaks**: Armor Class on Hover places itself next to the hover label and shows the cover icon.
+
+## For other modules
+
+`game.modules.get("niks-dnd5e-cover").api` has the same functions as Simple Cover 5e's API; the hook `niksDnd5eCover.ready` fires with it in `ready`.
+
+- `getCover({ attacker, target, scene?, activity?, attackMode?, includeEmbeddedCover?, debug? })` → `{ cover, bonus }`
+- `getCoverForTargets({ attacker, targets?, … })` → `[{ target, result, los }]` (targets default to the user's)
+- `getLOS(attacker, target)`, `getTokenTokenDistance(source, target)`
+- `setDialogNote(dialogConfig, { icon, label, hint, target?, cover? })`: a note in the next roll dialog
+- `getLibraryMode()` / `setLibraryMode(enabled)`, `changeTokenShapes({ scene? })`
+
+The attacker can also be a position `{ x, y, elevation?, level?, disposition? }`. Cover is one of `none`, `half`, `threeQuarters`, `total`; the bonus is null for Total Cover.
+
+## License
+
+MIT. Based on Simple Cover 5e, © 2026 Peterlankton (MIT). The Japanese translation is by ryotai-trpg.
 
 ---
 
-## Settings
+Bugs and suggestions: [GitHub issues](https://github.com/nschoenwald/niks-dnd5e-cover/issues).
 
-- **Menus.** Cover Automation and Cover & Measurement Rules, both for the GM.
-- **Module settings.** The hover label options, Show Cover Debug Lines, and Library Mode.
-
-Every option is explained on the Wiki page [Settings](https://github.com/Kapuzenjoe/simplecover5e/wiki/Settings).
-
----
-
-## Credits & License
-
-- **License.** Released under the [MIT License](LICENSE).
-- **Font.** The banner uses [Roboto Slab](https://fonts.google.com/specimen/Roboto+Slab) under the Apache
-  License 2.0.
+All modules by Nik, with what they do: **[nschoenwald.github.io](https://nschoenwald.github.io/)**

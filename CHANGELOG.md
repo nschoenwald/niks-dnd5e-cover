@@ -1,18 +1,52 @@
 # Changelog
 
-## 2.3.1
+## [14.0.0] - 2026-12-16
+
+First release of Nik's DnD5e Cover, a rewrite of [Simple Cover 5e](https://github.com/Kapuzenjoe/simplecover5e) 2.3.1 by Peterlankton for Foundry VTT 14.371 and dnd5e 6.1.2.
+
+### Added
+- **Tweaks dashboard**: all settings are on the new **Cover** tab of the Nik's Foundry Tweaks dashboard, with search and presets. Simple Cover's two settings menus are gone.
+- **Moving from Simple Cover 5e**: when a GM starts the world, Simple Cover's settings, Cover Obstacle region behaviors and cover Active Effect changes are taken over once. Turn Simple Cover 5e off first.
+- **Gridless Token Shape**: choosing a shape asks whether to change the existing tokens of the current or of every gridless scene.
+- **Hover Label**: the GM sets what the label shows for everyone; each player can turn it off for themselves.
+
+### Changed
+- **Cover Automation** replaces Library Mode (switched the other way), and steps aside on its own while midi-qol calculates cover with another module.
+- **Hover Label**: labels appear at once, without flicker, and refresh when any token moves, a door opens or closes, or a token's conditions change.
+- **Cover Engine**: noticeably faster on busy scenes: creatures, regions and lines outside the space between attacker and target are skipped early, and line-of-sight polygons are built once per token instead of once per test.
+- **Roll dialog**: the GM is asked to change a cover condition only when the cover selection changed, not for every target on every change in the dialog.
+- **Distance**: large tokens on square grids are measured with far fewer comparisons.
+- **Clear Cover**: clearing on movement or turn change skips actors without cover and removes all conditions in one update.
+- **Dynamic Active Effects**: the deprecated cover flags are no longer added to DAE's field list.
+
+### Fixed
+- **Total Cover**: a wall that blocks every line no longer keeps Total Cover when a Cover Obstacle region or creature gave Total Cover on another, unrelated line; it drops to Three-Quarters Cover as intended when part of the target can be seen.
+- **Debug Lines**: players no longer see the debug lines (which showed hidden creatures) while a GM is connected.
+- **Areas of effect**: saves against an area now find the area on the scene of the roll, not on the scene the user is viewing, and measure from the area's point of origin (cones, lines, spheres) instead of the middle of its bounding box.
+- **Cover Obstacle**: an attacker standing inside a Cover Obstacle region now follows the region's Interior Block Distance up to where its line leaves the region, instead of always being blocked.
+- **Cover from Creatures**: tokens without an actor no longer slow down every evaluation.
+- **Cover conditions**: a player can no longer have the GM set cover on any actor; only on actors they own or tokens they target.
+- **Attack mode**: changing the attack mode in the roll dialog now updates the roll's target AC too.
+- **Deprecated flags**: Simple Cover flag objects without a step count are no longer ignored (they count as one step).
+- **Gridless Token Shape**: scenes whose tokens already have the shape no longer send an empty update.
+
+---
+
+## History of the original Simple Cover 5e
+
+### 2.3.1
 
 - Changed the cover options in the roll dialog to be ordered from None to Total Cover.
 - Fixed cover evaluation failing with an error while the Limits module is active (#46).
 
-## 2.3.0
+### 2.3.0
 
-### Highlights
+#### Highlights
 
 - **Advanced cover algorithm:** Cover now also depends on how much of the target's height is blocked (50 %, 75 %, and so on). Walls now block by movement instead of sight by default. The Line of Sight Check is gone: walls give Total Cover only if no part of the target can be reached.
 - **dnd5e rules:** Reduce Target's Cover and Increase Own Cover are dnd5e Active Effect rules with the system's roll conditions. They replace the cover flags. Sharpshooter, Spell Sniper, Wand of the War Mage, and Sacred Flame use them as well.
 
-### Changes
+#### Changes
 
 - Added the **Reduce Target's Cover** and **Increase Own Cover** rules for active effects, replacing the cover flags (see Wiki: [Cover Rules](https://github.com/Kapuzenjoe/simplecover5e/wiki/Cover-Rules#optional-rules-active-effects)).
 - Added a warning for the GM when the world loads and actors still use the deprecated cover flags.
@@ -38,7 +72,7 @@
 - Fixed attack rolls against targets with a flat AC or a minimum AC, such as Barkskin, using the wrong armor class with cover.
 - Fixed Ignore Cover from Friendly Tokens not working for saving throws against area effects.
 
-## 2.2.4
+### 2.2.4
 
 - Added the missing German translation for the Cover Obstacle Region Behavior.
 - Changed the Remove Cover Effects button to also clear the cover debug drawing.
@@ -49,7 +83,7 @@
 - Fixed a duplicate hover label sometimes staying on the canvas after quickly leaving and re-entering a token.
 - Fixed the Cover Obstacle's Interior Block Distance being reset when the Infinite option is toggled.
 
-## 2.2.3
+### 2.2.3
 
 - Fixed Spell Sniper not bypassing cover for melee spell attacks.
 - Fixed getTokenTokenDistance() (hover label, Cover Obstacle interior distance) ignoring Prone when computing a creature's height, unlike the cover engine itself.
@@ -61,20 +95,20 @@
 - Fixed the GM-only cover-change indicator not appearing on a target pill representing multiple grouped (unlinked, identical) tokens.
 - Fixed prone attackers/targets at a non-zero elevation computing cover from the wrong height instead of their actual position.
 
-## 2.2.2
+### 2.2.2
 
 - Initial support for D&D System Version 6.0.0, adapting to the system's reworked chat message workflow.
   - Updated saving-throw cover resolution.
   - Updated target AC display handling.
   - Updated roll dialog cover notes and the GM-only cover-change indicator.
 
-## 2.2.1
+### 2.2.1
 
 - Fixed Darkness light sources incorrectly blocking cover and LoS checks. Darkness does not grant cover per the rules.
 - Fixed the wall-based LoS check depending on the attacker's own vision state — being Blinded or standing in Darkness no longer causes a target to be miscalculated as having Total Cover. The check is now purely physical (walls/obstacles), matching how Total Cover actually works.
 - Fixed the wall-based LoS check occasionally testing the wrong Level's walls when a sight ray only briefly crossed a narrow Level band (e.g. a balcony ledge) instead of the Level the target actually occupies.
 
-## 2.2.0
+### 2.2.0
 
 - **New Feature: Cover Obstacle Regions.** A new Region Behavior lets Regions block Cover Lines like a creature would (#40).
   - Optional Size / Creature Type filters exempt matching target tokens.
@@ -85,17 +119,17 @@
 - Removed the **Ranged Space Targeting** setting. Cover checks are now always skipped for saves that target a space rather than a creature (e.g. certain summon-adjacent effects), matching how self/touch/special-range effects are already handled.
 - Moved **Ignore Cover: AoE Templates** from the Variant Rules settings menu to the Automation settings menu, since it only affects the module's own native saving-throw automation, not Library Mode or Midi-QOL's own cover handling.
 
-## 2.1.3
+### 2.1.3
 
 - Fixed a timing issue when cover switched between cover effects that could cause console errors (#39).
 
-## 2.1.2
+### 2.1.2
 
 - Improved 3D token distance calculation: elevation pairing now selects the closest vertical endpoints between the two token extents instead of testing all top/bottom combinations. 
 - Hover labels set to the Above or Below position now include a default small gap between the token top edge and the label, aligning with Foundry's waypoint label placement.
 - Fixed walls no longer fail to block cover or sight lines when the Wall-Height module is active in V14 (#36).
 
-## 2.1.1
+### 2.1.1
 
 - Dexterity saving throws triggered by a placed AoE template (range other than *self* or *touch*) now calculate cover from the **template's origin**, not the caster's position. This aligns with the rules ("energy erupts from the point of origin"). 
   - Wall-type templates are excluded entirely since they do not have a discrete origin point.
@@ -106,7 +140,7 @@
 - Fixed cover status sometimes not being cleared when switching between cover levels manually in the roll dialog.
 - Improved cover status socket performance.
 
-## 2.1.0
+### 2.1.0
 
 This release focuses on the V14 transition and long-term maintenance cleanup. With the deeper engine changes introduced in Foundry VTT V14, maintaining dual support for both V13 and V14 became increasingly complex and difficult to sustain. As a result, V13 support is now considered legacy, with 2.0.0 remaining the final dedicated V13 release aside from potential critical 2.0.x hotfixes. 
 Additionally, the future of the Wall Height ecosystem remains uncertain under V14, so future cover handling may gradually shift toward native Region-based blocking behaviors depending on where the Foundry community and ecosystem settle.
@@ -141,14 +175,14 @@ Additionally, the future of the Wall Height ecosystem remains uncertain under V1
 - General cleanup, smaller bug fixes, and performance improvements.
 - Reorganized the project folder structure for better maintainability.
 
-## 2.0.0
+### 2.0.0
 
-### Breaking Changes
+#### Breaking Changes
 
 - **V14+ only:** Removed the module’s custom **Token Height** support. The module now relies on Foundry’s built-in **Token Depth** setting in Token Configuration. Height is calculated as `Z (token.dept) * grid.distance`.
 - **Gridless Token Default Shape:** This optional setting now defines the **default token shape for gridless scenes**. It is applied to all tokens on gridless scenes as a workaround for **[dnd5e#6739](https://github.com/foundryvtt/dnd5e/issues/6739)**.
 
-### Changes
+#### Changes
 
 - **Line of Sight (LoS):** When the attacker is a token with active vision, LoS testing now uses the attacker's `losPolygon`. Target sampling now uses Foundry's built-in `getVisibilityTestPoints()` where available; in V13, this behavior is simulated.
 - Improved token clipping: test points that are unreachable from the token's center are now filtered out before cover is evaluated.
@@ -189,28 +223,28 @@ Additionally, the future of the Wall Height ecosystem remains uncertain under V1
 - Due to changes in Midi-QOL, SimpleCover5e no longer strictly requires Library Mode to be active when used with Midi-QOL (thanks to @tposney).
 - General cleanup, bug fixes, and performance improvements.
 
-## 1.4.4
+### 1.4.4
 
 - Minor fix to cover and line-of-sight checks when using positions instead of the actor document.
 
-## 1.4.3
+### 1.4.3
 
 - Added an optional setting to treat friendly tokens (occluder) as non-blocking for attacker cover calculation (#27).
 - Fixed an issue in the wall-height module where walls with infinite height didn’t block correctly (#28).
 
-## 1.4.2
+### 1.4.2
 
 - Library Mode can now be enabled/disabled directly from the Settings menu. (#26)
 - Reworked wall collision detection for edge cases: a (configured inset) corner used for attacker/target cover calculation must now have LoS to the corresponding token center; corners blocked by a wall are automatically treated as blocked. These corners may still show up in debug visuals for some 3/4 cover cases (e.g., if no other corner has at least two non-blocked lines and it was the last corner checked).
 
-## 1.4.1
+### 1.4.1
 
 - Prevented duplicate SimpleCover5e dialog notes fieldsets by removing any existing `dialog-notes` fieldset before injecting the notes during dialog render.
 - Removed hover labels from deleted tokens (if present) (#23).
 - Added support for the **Rideable** module. Tokens on rideables are no longer blocked by the rideable itself (#24).
 - The `Hooks.on("simplecover5eReady", (api) => {}` hook is now fired during Foundry VTT’s `ready` phase instead of `init`.
 
-## 1.4.0
+### 1.4.0
 
 This may be the last larger update before Foundry VTT v14. In V14, I plan to directly support the core scene level. I'm keeping the future integration of the wall-height module open for now, and I may further optimize the occluder algorithm (for example by using pseudo-walls).
 
@@ -223,14 +257,14 @@ This may be the last larger update before Foundry VTT v14. In V14, I plan to dir
 - Refactored and harmonized the Settings menu classes and their corresponding .hbs templates.
 - The spell "Sacred Flame" now automatically ignores cover unless it is total cover. While the 2014 and 2024 versions use different wording, both only ignore cover if the target is LoS. Detection is performed via the spell’s name `Sacred Flame` or its item identifier `sacred-flame`.
 
-## 1.3.2
+### 1.3.2
 
 - Fixed an issue where custom cover granted by an Active Effect (e.g., “Swallow” applying Total Cover) could be ignored or overwritten. Cover resolution for attack rolls and saving throws now applies the highest active cover level across both the calculated cover result and any custom cover statuses on the target (#16).
 - Added support for using a generic position object `{ x, y, elevation? }` as the `attacker` parameter in `getCover()` and `getCoverForTargets()`, and as the `attackerDoc` parameter in `getLOS()` (#17).
 - Added new settings to configure pixel-based inset values for cover sampling points (attacker/target) and creature occluder bounds. These insets shift sampling points toward token centers and slightly shrink creature occluder bounding boxes (previously hardcoded to 2 px; now defaults to 1 px for the attacker token and 3 px each for the target token and blocking creature occluders, as this yields better results in my testing).
 - General code cleanup and optimizations. When the wall-height module is active, wall-blocking checks should be more performant.
 
-## 1.3.1
+### 1.3.1
 
 This update primarily includes fixes and optimizations following the last [1.3.0](<https://github.com/Kapuzenjoe/simplecover5e/releases/tag/1.3.0>) release.
 
@@ -239,7 +273,7 @@ This update primarily includes fixes and optimizations following the last [1.3.0
 - Updated `getLOS()` so the evaluation context (`ctx`) is now optional. If `getLOS()` is called without a `ctx`, the function automatically builds a default context from the current scene.
 - Added `api.getTokenTokenDistance(sourceToken, targetToken)` to retrieve the distance between two tokens in grid units. Gridless distance mode settings are respected.
 
-## 1.3.0
+### 1.3.0
 
 Big Holiday Update: optional wall-based LoS checks (Total Cover), actor flags and a more capable Library Mode API.
 
@@ -259,26 +293,26 @@ Big Holiday Update: optional wall-based LoS checks (Total Cover), actor flags an
 - **Maintenance:** general code cleanup, harmonization, and optimizations.
 - **Docs:** new Wiki pages for Settings, Cover Rules, and API (Library Mode): [Wiki](<https://github.com/Kapuzenjoe/simplecover5e/wiki>)
 
-## 1.2.4
+### 1.2.4
 
 - Added `api.getIgnoreCover(activity)` to let integrations determine whether cover should be ignored for a given activity when "Library Mode" is enabled.
 - Extended the optional “Ignore cover for ranged AoE spells” behavior with two additional toggles: “Ignore cover for all area effects” and “Ignore cover for ranged space targeting” (#13).
 
-## 1.2.3
+### 1.2.3
 
 - Added optional setting “Ignore cover for ranged AoE spells” to skip cover checks for ranged area effects (e.g., Fireball) when range is greater than 1 and the effect uses an AoE template (non-self/touch/special) or targets space (#13).
 
-## 1.2.2
+### 1.2.2
 
 - Fixed Tiny attacker/target sampling on hex grids: Tiny tokens no longer use the full hex cell footprint for corner/ray evaluation.
 - Fixed creature occluders on hex grids: occluding tokens are now approximated with shrunken per-occupied-hex AABBs (plus a center filler for larger sizes) to better match hex cell footprints while keeping fast AABB-based intersection tests (#11).
 
-## 1.2.1
+### 1.2.1
 
 - Add Japanese translation. (#12)
 - Better JS DOCs for the API Mode Code.
 
-## 1.2.0
+### 1.2.0
 
 - Added a cover debug overlay that visualizes cover rays, token shapes, and creature occluders.
 - Added a gridless token shape setting to treat tokens as either squares or circles for both distance and cover calculations (#9).
@@ -286,24 +320,24 @@ Big Holiday Update: optional wall-based LoS checks (Total Cover), actor flags an
 - Refactored cover evaluation.
 - Debug mode is now also available via Library mode.
 
-## 1.1.0
+### 1.1.0
 
 - Added a new Cover & Measurement Rules configuration menu.
 - Added an optional prone height adjustment for cover calculations (none, half height, or treat as one size smaller) (#10).
 
-## 1.0.0
+### 1.0.0
 
 - 1st Stable Release.
 - Code cleanup and more JS DOCS.
 - Added compatibility with the **Wall Height** module: token LOS heights and wall height bounds are now used for 3D cover evaluation when the module is active. This integration is considered transitional and may become obsolete once Foundry VTT v14 ships native Scene Levels support.
 
-## 0.5.1
+### 0.5.1
 
 - Fixed cover evaluation to ignore hidden, ethereal, and dead creatures as blockers.
 - Fixed cover handling to respect manually applied Total Cover (e.g. swallowed creatures): tokens with a Total Cover status are no longer recalculated or modified by the module.
 - Changed hover-related settings scope from "client" to "user" so they now apply per Foundry user instead of per browser client.
 
-## 0.5.0
+### 0.5.0
 
 - Added localisation support.
 - Switched hover label from PIXI to HTML for better customization.
@@ -312,21 +346,21 @@ Big Holiday Update: optional wall-based LoS checks (Total Cover), actor flags an
 - Added configurable gridless distance modes (center–center, edge–center, and edge–edge) for hover range measurement (#7).
 - Removed obsolete code.
 
-## 0.4.0
+### 0.4.0
 
 - Small internal fixes and more robust `try/catch` handling.
 - Show cover information on token hover, including distance between attacker and target (#5).
 - Add a button to clear cover statuses from tokens - honoring the selected Cover Removal Scope (#4).
 - Add an API / library mode so other modules can consume Simple Cover 5e’s cover results directly (#6).
 
-## 0.3.1
+### 0.3.1
 
 - Fixed module title.
 - Added automatic cleanup when disabling **Show Cover Debug Lines**, removing existing debug drawings when DEBUG is turned off (#3).
 - Fixed cover evaluation on hex maps (note: Tiny creatures currently still use the full hex as their footprint).
 - Improved cover evaluation on square maps so calculations correctly respect token positions even when tokens are shifted within a grid cell (e.g. near windows or arrow slits).
 
-## 0.3.0
+### 0.3.0
 
 - Added optional setting **Limit Cover from Creatures to 1/2 Cover**: creatures can no longer grant 3/4 cover by themselves (#2).
 - Improved performance by short-circuiting when an attacker corner has fully clear line of effect to all target corners.
@@ -335,15 +369,15 @@ Big Holiday Update: optional wall-based LoS checks (Total Cover), actor flags an
 - Added optional setting **Apply Cover Only In Combat** to run automatic cover calculation only while a combat encounter is active.
 - Added **hex grid cover** support using 6-ray evaluation and scaled hex footprints per creature size.
 
-## 0.2.0
+### 0.2.0
 
 - Support for **Sharpshooter** and **Spell Sniper** when determining whether an attack ignores cover (#1)
 - Added a dedicated **Creature Heights** settings menu
 
-## 0.1.0
+### 0.1.0
 
 - first release
 
-## 0.0.1
+### 0.0.1
 
 - inital comment

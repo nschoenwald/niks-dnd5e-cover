@@ -1,0 +1,57 @@
+name: Release Module
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Extract Tag Version
+        id: get_version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+
+      - name: Verify module.json version matches tag
+        run: |
+          MODULE_VERSION=$(jq -r .version module.json)
+          TAG_VERSION="${{ steps.get_version.outputs.VERSION }}"
+          TAG_VERSION="${TAG_VERSION#v}"
+          if [ "$MODULE_VERSION" != "$TAG_VERSION" ]; then
+            echo "::error::module.json version ($MODULE_VERSION) does not match release tag ($TAG_VERSION)"
+            exit 1
+          fi
+
+      - name: Check syntax
+        run: |
+          find scripts -name '*.js' -print0 | xargs -0 -n1 node --check
+          jq empty module.json
+
+      - name: Update module.json download URL
+        run: |
+          jq --arg url "https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.VERSION }}/module.zip" '.download = $url' module.json > tmp.json && mv tmp.json module.json
+
+      - name: Create Module Archive
+        run: |
+          files_to_zip=""
+          for f in module.json scripts styles lang templates assets README.md LICENSE CHANGELOG.md; do
+            if [ -e "$f" ]; then
+              files_to_zip="$files_to_zip $f"
+            fi
+          done
+          zip -r module.zip $files_to_zip
+
+      - name: Upload Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            module.zip
+            module.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

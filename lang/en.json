@@ -272,7 +272,7 @@
       }
     },
     "Rules": {
-      "Group": "Simple Cover 5e",
+      "Group": "Nik's DnD5e Cover",
       "LegacyRules": "Deprecated cover flags are used on: {names}. Replace them with Increase Own Cover or Reduce Target's Cover changes.",
       "increaseOwnCover": {
         "Label": "Increase Own Cover"

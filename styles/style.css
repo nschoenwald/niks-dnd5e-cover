@@ -1,0 +1,29 @@
+/* Nik's DnD5e Cover. Prefix: ndc-. */
+
+/* Roll dialog notes */
+.ndc-dialog-note + .ndc-dialog-note {
+    margin-top: 0.5rem;
+}
+
+.ndc-dialog-notes .hint {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0.25rem 0 0;
+}
+
+.ndc-dialog-notes .hint p {
+    margin: 0;
+}
+
+/* GM chat indicator: cover changed in the roll dialog */
+.ndc-cover-change {
+    cursor: help;
+}
+
+/* Hover label. `.hover-distance-label` is kept: Nik's DnD5e Tweaks' Armor Class on Hover finds the label by it. */
+#measurement .waypoint-label.hover-distance-label {
+    z-index: 100;
+    border: 1px solid var(--color-warm-2);
+    box-shadow: 0 0 4px var(--color-warm-2);
+}

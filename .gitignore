@@ -1,12 +1,13 @@
-foundry
-foundry-config.yaml
+# macOS
 .DS_Store
-.vscode/
-Thumbs.db
-node_modules/
-__MACOSX/
-.env
-**/.DS_Store
-*.lock
-BACKLOG.md
-temp/
+
+# Release archives
+*.zip
+
+# Markdown: ignore all, except the docs published with the repo
+*.md
+!README.md
+!CHANGELOG.md
+
+# AI translations without human review: kept locally, never shipped
+/lang-unreviewed/

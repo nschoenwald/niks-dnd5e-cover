@@ -272,7 +272,7 @@
       }
     },
     "Rules": {
-      "Group": "Simple Cover 5e",
+      "Group": "Nik's DnD5e Cover",
       "LegacyRules": "Veraltete Deckungs-Flags werden verwendet bei: {names}. Ersetze sie durch Änderungen vom Typ Eigene Deckung erhöhen oder Deckung des Ziels verringern.",
       "increaseOwnCover": {
         "Label": "Eigene Deckung erhöhen"
