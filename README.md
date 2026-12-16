@@ -40,6 +40,8 @@ Other creatures block Cover Lines as 3D bodies with their token shape. Hidden, d
 
 Walls that block movement give cover (**Walls That Give Cover**: or walls that block sight). Total Cover from walls only counts when no part of the target can be seen from the attacker's vision origin; otherwise it becomes Three-Quarters Cover. Scene levels, surfaces and Wall Height bounds are respected.
 
+**Cover per wall.** The wall configuration has a **Cover** choice under Restrictions: Default (Total Cover), No Cover, Half, Three-Quarters or Total Cover. A portcullis set to Three-Quarters Cover gives Three-Quarters Cover to a target behind it; a line that also crosses an ordinary wall still gets Total Cover. The wall still has to block what Walls That Give Cover is set to, and an open door gives no cover. Walls set below Total Cover don't count when checking whether the attacker can see the target.
+
 **Cover Obstacle regions.** Add the Cover Obstacle behavior to a region for terrain that is neither a wall nor a creature: it blocks Cover Lines up to the cover it is set to give, can ignore targets of chosen sizes or creature types, and has an **Interior Block Distance** for creatures inside it (0 always blocks, a larger value blocks once attacker and target are farther apart, Infinite never). An attacker inside the region is covered by the interior rule up to where its line leaves the region.
 
 ## Cover Engine

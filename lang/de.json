@@ -316,6 +316,12 @@
     },
     "SheetClass": {
       "CoverObstacle": "Deckungshindernis"
+    },
+    "WallCover": {
+      "Label": "Deckung",
+      "Hint": "Die Deckung, die diese Wand statt vollständiger Deckung gibt, z. B. Dreivierteldeckung für ein Fallgitter. Die Wand muss trotzdem blockieren, was bei \"Walls That Give Cover\" eingestellt ist; eine offene Tür gibt keine Deckung.",
+      "Default": "Standard (vollständige Deckung)",
+      "None": "Keine Deckung"
     }
   }
 }

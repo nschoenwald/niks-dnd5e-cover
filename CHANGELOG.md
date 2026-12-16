@@ -1,5 +1,9 @@
 # Changelog
 
+## [14.1.0] - 2026-12-16
+### Added
+- **Cover per wall**: The wall configuration has a new **Cover** choice under Restrictions, so a wall can give No, Half, Three-Quarters or Total Cover instead of the usual Total Cover. For example, set a portcullis to Three-Quarters Cover. An open door still gives no cover.
+
 ## [14.0.1] - 2026-12-16
 ### Changed
 - **Cover from Creatures**: Now gives Half Cover by default, as in the DMG 2024 (was Three-Quarters Cover).

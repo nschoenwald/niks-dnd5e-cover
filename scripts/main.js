@@ -9,6 +9,7 @@
  * - In `ready`: the takeover of Simple Cover 5e's data (migration.js) and the `niksDnd5eCover.ready` hook.
  *
  * @introduced v14.0.0
+ * @updated v14.1.0 (wall cover choice)
  */
 import { createApi } from "./api.js";
 import { onRenderChatMessage } from "./apps/chat-message.js";
@@ -22,6 +23,7 @@ import { MODULE_ID } from "./context.js";
 import { initAutomation } from "./cover/automation.js";
 import CoverObstacleRegionBehaviorType from "./cover/obstacle.js";
 import { initCoverRules } from "./cover/rules.js";
+import { initWallCover } from "./cover/wall-cover.js";
 import { QUERY_NAME, clearSystemCoverEffects, onSetCoverStatusQuery } from "./cover/status.js";
 import { registerMigrationSettings, runMigration } from "./migration.js";
 import { getSettingsSchema } from "./settings-schema.js";
@@ -117,6 +119,7 @@ Hooks.once("init", () => {
     registerRegionBehavior();
     initAutomation();
     initHover();
+    initWallCover();
     Hooks.on("getSceneControlButtons", onGetSceneControlButtons);
     Hooks.on("preCreateToken", onPreCreateToken);
     Hooks.on("canvasReady", clearCoverDebug);

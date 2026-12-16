@@ -316,6 +316,12 @@
     },
     "SheetClass": {
       "CoverObstacle": "Cover Obstacle"
+    },
+    "WallCover": {
+      "Label": "Cover",
+      "Hint": "The cover this wall gives instead of Total Cover, e.g. Three-Quarters Cover for a portcullis. The wall still has to block what \"Walls That Give Cover\" is set to; an open door gives no cover.",
+      "Default": "Default (Total Cover)",
+      "None": "No Cover"
     }
   }
 }

@@ -5,6 +5,7 @@
  *              Obstacle regions at several heights of the target. The best (least blocked) corner wins.
  *
  * @introduced v14.0.0 (rewrite of Simple Cover 5e 2.3.1's CoverEvaluation)
+ * @updated v14.1.0 (walls with a cover choice give that cover, see wall-cover.js)
  *
  * Changes from Simple Cover 5e:
  * - Only creatures and regions inside the box around attacker and target are tested, each line first against a
@@ -19,6 +20,7 @@
 import { COVER, COVER_OBSTACLE_TYPE, coverKey } from "../constants.js";
 import { getSetting } from "../context.js";
 import { getRiderIds, getWallHeightBounds, ignoresWalls } from "../integrations/modules.js";
+import { WALL_COVER_LEVELS, edgeCover, getWallOverrides } from "./wall-cover.js";
 import {
     applyProneMode, getCreatureHeight, getTokenExternalRadius, isBlockingCreatureToken, isEllipse
 } from "../utils/tokens.js";
@@ -44,6 +46,14 @@ export default class CoverEvaluation {
 
     /** @type {object} Settings, read once per evaluation. */
     #settings;
+
+    /**
+     * Walls with a cover choice: the choices by wall endpoints, the levels present, and the boundary shapes that filter
+     * core's collision test (`default`: walls without a choice, `los`: walls that can give Total Cover, and one per
+     * level: only the walls with that choice). Null when the scene has none.
+     * @type {{ levels: string[], filters: Record<string, PIXI.Rectangle> }|null}
+     */
+    #wallOverrides;
 
     /** @type {number} Elevation of the attacker's vision origin (prone mode applied). */
     #attackerVisionElevation;
@@ -92,6 +102,7 @@ export default class CoverEvaluation {
             wallCover: ignoresWalls(attackerDoc?.actor) ? "threeQuarters" : "total",
             wallType: getSetting("wallCoverType")
         };
+        this.#wallOverrides = buildWallOverrideFilters(scene);
         this.#attackerVisionElevation = resolveVisionElevation(attackerDoc);
         this.#targetHeight = getCreatureHeight(targetDoc);
         this.#targetBottom = this.#targetHeight ? Number(targetDoc?.elevation ?? 0) : resolveVisionElevation(targetDoc);
@@ -199,7 +210,9 @@ export default class CoverEvaluation {
         let hasLOS = false;
         for (const p of points) {
             p.level = targetLevel;
-            const blocked = this.#wallsBlock(origin, p, { elevations: targetRange, type: this.#settings.wallType });
+            const blocked = this.#wallsBlock(origin, p, {
+                elevations: targetRange, type: this.#settings.wallType, filter: this.#wallOverrides?.filters.los
+            });
             targetLosPoints.push({ blocked, x: p.x, y: p.y });
             if (!blocked) {
                 hasLOS = true;
@@ -483,7 +496,7 @@ export default class CoverEvaluation {
      * @returns {{ cover: CoverLevel, blocker: "creature"|"region"|"wall"|null }}
      */
     #getLineCover(aCorner, tPoint) {
-        const { creatureCover, wallCover, wallType } = this.#settings;
+        const { creatureCover, wallCover } = this.#settings;
         const from = { x: aCorner.x, y: aCorner.y, z: this.#attackerVisionElevation * this.#distancePixels };
         const to = { x: tPoint.x, y: tPoint.y, z: tPoint.elevation * this.#distancePixels };
 
@@ -514,11 +527,32 @@ export default class CoverEvaluation {
             }
         }
 
-        if ((COVER.ORDER[cover] < COVER.ORDER[wallCover]) && this.#wallsBlock(aCorner, tPoint, { type: wallType })) {
-            cover = wallCover;
-            blocker = "wall";
+        if (COVER.ORDER[cover] < COVER.ORDER[wallCover]) {
+            const fromWalls = this.#getWallCover(aCorner, tPoint);
+            if (COVER.ORDER[fromWalls] > COVER.ORDER[cover]) {
+                cover = fromWalls;
+                blocker = "wall";
+            }
         }
         return { cover, blocker };
+    }
+
+    /**
+     * Cover the walls give a line: walls without a choice give the default wall cover (Total, Three-Quarters for an
+     * attacker that ignores walls), walls with a choice give their choice, capped by the default.
+     * @param {Position} a
+     * @param {Position} b
+     * @returns {CoverLevel}
+     */
+    #getWallCover(a, b) {
+        const { wallCover, wallType } = this.#settings;
+        const overrides = this.#wallOverrides;
+        if (this.#wallsBlock(a, b, { type: wallType, filter: overrides?.filters.default })) return wallCover;
+        for (const level of overrides?.levels ?? []) {
+            if (!this.#wallsBlock(a, b, { type: wallType, filter: overrides.filters[level] })) continue;
+            return (COVER.ORDER[level] < COVER.ORDER[wallCover]) ? level : wallCover;
+        }
+        return "none";
     }
 
     /**
@@ -528,9 +562,10 @@ export default class CoverEvaluation {
      * @param {object} [options]
      * @param {string} [options.type="sight"]       Wall restriction type, "sight" or "move".
      * @param {number[]} [options.elevations]       Further elevations the line has to span (original Wall Height).
+     * @param {PIXI.Rectangle} [options.filter]     Boundary shape whose `_includeEdge` picks the walls to test.
      * @returns {boolean}
      */
-    #wallsBlock(a, b, { type = "sight", elevations = [] } = {}) {
+    #wallsBlock(a, b, { type = "sight", elevations = [], filter } = {}) {
         const { levels } = this.#scene;
         const source = {
             level: levels.get(a.level?.id ?? a.level),
@@ -542,6 +577,7 @@ export default class CoverEvaluation {
             point: { x: b.x, y: b.y, elevation: b.elevation }
         };
         const config = { type, edgeTypes: { source: false }, useThreshold: true };
+        if (filter) config.boundaryShapes = [filter];
         return foundry.canvas.perception.DetectionMode._testCollision(source, test, config);
     }
 
@@ -637,4 +673,30 @@ function segIntersectsPolygonPrism(p, q, { polygon, minZ, maxZ }) {
         if (foundry.utils.lineSegmentIntersection(a, b, edgeA, edgeB)) return true;
     }
     return false;
+}
+
+/* -------------------------------------------- */
+
+/**
+ * Boundary shapes that let core's collision test see only some walls of a scene with wall cover choices. A shape
+ * covers the whole scene (its bounds don't narrow the test) and filters edges by their endpoints.
+ * @param {Scene} scene
+ * @returns {{ levels: string[], filters: Record<string, PIXI.Rectangle> }|null}
+ */
+function buildWallOverrideFilters(scene) {
+    const overrides = getWallOverrides(scene);
+    if (!overrides) return null;
+    const present = new Set(overrides.values());
+    const filter = include => {
+        const shape = scene.dimensions.rect.clone();
+        shape._includeEdge = (a, b) => include(edgeCover(overrides, a, b));
+        return shape;
+    };
+    const filters = {
+        default: filter(cover => cover === undefined),
+        los: filter(cover => (cover === undefined) || (cover === "total"))
+    };
+    const levels = WALL_COVER_LEVELS.filter(level => (level !== "none") && present.has(level));
+    for (const level of levels) filters[level] = filter(cover => cover === level);
+    return { levels, filters };
 }
