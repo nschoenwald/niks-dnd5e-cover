@@ -1,5 +1,9 @@
 # Changelog
 
+## [14.2.0] - 2026-12-16
+### Added
+- **Silent Cover Conditions**: New setting, on by default. Cover conditions the module sets or removes no longer show scrolling text such as "+(Half Cover)" over the token. Cover conditions set by hand still do.
+
 ## [14.1.3] - 2026-12-16
 ### Changed
 - **Hover Label**: Tells Nik's DnD5e Tweaks' Armor Class on Hover which cover it shows, so the AC label can show the AC with the cover bonus, e.g. "AC 17+2" (needs Nik's DnD5e Tweaks 14.173.0).

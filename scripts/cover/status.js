@@ -6,6 +6,7 @@
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's cover-status)
  * @updated v14.0.1 (clearing covers every token of the combat's scene; the scope setting is gone)
+ * @updated v14.2.0 (Silent Cover Conditions: no scrolling text for the conditions this module sets or removes)
  *
  * Changes from Simple Cover 5e:
  * - The GM sets a cover condition for a player only on an actor the player owns or has targeted (Simple Cover set
@@ -13,7 +14,7 @@
  * - Clearing cover skips actors without a cover condition, and does nothing when no actor has one.
  */
 import { COVER, COVER_STATUS_IDS } from "../constants.js";
-import { MODULE_ID, debug, log } from "../context.js";
+import { MODULE_ID, debug, getSetting, log } from "../context.js";
 
 export const QUERY_NAME = `${MODULE_ID}.setCoverStatus`;
 
@@ -26,6 +27,15 @@ const semaphores = new Map();
  */
 function systemCoverEffectIds() {
     return new Set(COVER_STATUS_IDS.map(id => CONFIG.statusEffects[id]?._id).filter(Boolean));
+}
+
+/**
+ * Whether the scrolling text ("+(Half Cover)") shows for a change of the cover conditions. Foundry skips it for an
+ * operation with `animate: false`, on every client.
+ * @returns {boolean}
+ */
+function animateCoverChanges() {
+    return !getSetting("silentCoverConditions");
 }
 
 /**
@@ -146,14 +156,19 @@ async function applyCoverStatus(actor, cover) {
  * @param {string} cover
  */
 async function toggleCoverStatus(actor, cover) {
+    const animate = animateCoverChanges();
     const statusId = COVER.IDS[cover];
-    if (statusId) {
-        if (!actor.statuses.has(statusId)) await actor.toggleStatusEffect(statusId, { active: true, overlay: false });
-        return;
+    const statusEffectId = statusId ? CONFIG.statusEffects[statusId]?._id : null;
+    if (statusId && !actor.statuses.has(statusId)) {
+        // What dnd5e's toggleStatusEffect does (create, then remove the other cover conditions of its exclusive
+        // group), with the `animate` option, which toggleStatusEffect doesn't pass on
+        const ActiveEffect = getDocumentClass("ActiveEffect");
+        const effect = await ActiveEffect.fromStatusEffect(statusId, { parent: actor });
+        await ActiveEffect.create(effect.toObject(), { parent: actor, keepId: true, animate });
     }
     const systemIds = systemCoverEffectIds();
-    const ids = actor.effects.filter(e => systemIds.has(e.id)).map(e => e.id);
-    if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+    const ids = actor.effects.filter(e => systemIds.has(e.id) && (e.id !== statusEffectId)).map(e => e.id);
+    if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids, { animate });
 }
 
 /* -------------------------------------------- */
@@ -167,6 +182,7 @@ async function toggleCoverStatus(actor, cover) {
 export async function clearSystemCoverEffects(combat) {
     try {
         const systemIds = systemCoverEffectIds();
+        const animate = animateCoverChanges();
         const operations = [];
         const seen = new Set();
         for (const actor of resolveActors(combat)) {
@@ -174,7 +190,7 @@ export async function clearSystemCoverEffects(combat) {
             seen.add(actor.uuid);
             if (!COVER_STATUS_IDS.some(id => actor.statuses.has(id))) continue;
             const ids = actor.effects.filter(e => systemIds.has(e.id)).map(e => e.id);
-            if (ids.length) operations.push({ action: "delete", documentName: "ActiveEffect", parent: actor, ids });
+            if (ids.length) operations.push({ action: "delete", documentName: "ActiveEffect", parent: actor, ids, animate });
         }
         if (operations.length) await foundry.documents.modifyBatch(operations);
     } catch (err) {

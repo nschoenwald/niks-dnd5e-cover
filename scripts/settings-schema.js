@@ -86,6 +86,16 @@ export function getSettingsSchema() {
                             parentKey: "enableCoverAutomation"
                         },
                         {
+                            key: "silentCoverConditions",
+                            introduced: "14.2.0",
+                            name: "Silent Cover Conditions",
+                            hint: "Cover conditions this module sets or removes don't show scrolling text (\"+(Half Cover)\") over the token. Cover conditions set by hand still do.",
+                            type: "Boolean",
+                            default: true,
+                            scope: "world",
+                            parentKey: "enableCoverAutomation"
+                        },
+                        {
                             key: "ignoreAOECover",
                             introduced: "14.0.0",
                             name: "No Cover from Areas of Effect",
