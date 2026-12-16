@@ -3,19 +3,25 @@
 
   {{#each notes}}
   <div class="ndc-dialog-note">
+    {{#if choices}}
+    <div class="ndc-cover-label">{{ label }}</div>
+    <div class="ndc-cover-choices" role="group" aria-label="{{ label }}">
+      <input type="hidden" name="{{ name }}" value="{{ cover }}">
+      {{#each choices}}
+      <button type="button" class="ndc-cover-choice{{#if checked}} active{{/if}}" data-ndc-cover="{{ value }}"
+              aria-pressed="{{#if checked}}true{{else}}false{{/if}}" data-tooltip="{{ tooltip }}">
+        {{#if img}}<img src="{{ img }}" alt="" width="16" height="16">{{/if}}
+        <span>{{ label }}</span>
+      </button>
+      {{/each}}
+    </div>
+    {{else}}
     <div class="form-group">
       <label>
         {{ label }}
       </label>
-
-      {{#if cover}}
-      <div class="form-fields">
-        <select name="{{ name }}">
-          {{selectOptions ../coverModes selected=cover localize=true}}
-        </select>
-      </div>
-      {{/if}}
     </div>
+    {{/if}}
     <div class="hint">
       {{#if iconPath}}
       <img class="icon" src="{{ iconPath }}" alt="" loading="lazy" width="16" height="16">

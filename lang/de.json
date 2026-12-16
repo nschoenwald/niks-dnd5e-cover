@@ -197,7 +197,9 @@
         "threeQuarters": "<strong>+5</strong> auf diesen Geschicklichkeitsrettungswurf.",
         "total": "Kann nicht direkt als Ziel gewählt werden."
       },
-      "CoverModeChanged": "Deckungsmodus geändert"
+      "CoverModeChanged": "Deckungsmodus geändert",
+      "ChangedBy": "{cover} auf der Szene, geändert durch {sources}.",
+      "ChangedFromNone": "Keine Deckung auf der Szene, geändert durch {sources}."
     },
     "Flags": {
       "ignoreAllCover": {

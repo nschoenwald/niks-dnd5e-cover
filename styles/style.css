@@ -16,6 +16,55 @@
     margin: 0;
 }
 
+/* Cover buttons: Foundry's buttons in a row, the selected one marked as active */
+.ndc-dialog-notes .ndc-cover-label {
+    margin-bottom: 0.25rem;
+    font-weight: bold;
+}
+
+.ndc-dialog-notes .ndc-cover-choices {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.25rem;
+}
+
+.ndc-dialog-notes .ndc-cover-choice {
+    height: auto;
+    min-height: var(--input-height, 2em);
+    padding: 0.125rem 0.25rem;
+    font-size: var(--font-size-12);
+    line-height: 1.1;
+}
+
+/* dnd5e turns the focus outline off on its buttons: the selected one gets its own gold frame */
+.ndc-dialog-notes .ndc-cover-choice.active {
+    border-color: var(--dnd5e-color-gold, var(--color-warm-2));
+    box-shadow: 0 0 6px var(--dnd5e-color-gold, var(--color-warm-2));
+}
+
+.ndc-dialog-notes .ndc-cover-choice:not(.active) {
+    opacity: 0.75;
+}
+
+.ndc-dialog-notes .ndc-cover-choice:not(.active):is(:hover, :focus-visible) {
+    opacity: 1;
+}
+
+/* The dnd5e status icons are white: darkened in the light theme */
+.theme-dark {
+    --ndc-cover-icon-filter: none;
+}
+
+.theme-light {
+    --ndc-cover-icon-filter: brightness(0.2);
+}
+
+.ndc-dialog-notes .ndc-cover-choice img {
+    flex: none;
+    border: none;
+    filter: var(--ndc-cover-icon-filter, none);
+}
+
 /* GM chat indicator: cover changed in the roll dialog */
 .ndc-cover-change {
     cursor: help;

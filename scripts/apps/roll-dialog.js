@@ -1,14 +1,15 @@
 /**
  * Feature: Cover Notes in Roll Dialogs
  * Description: A note per target in the attack and saving throw dialogs with the worked-out cover and a menu to
- *              change it for this roll, plus notes other modules add through `api.setDialogNote`.
+ *              change it for this roll (a row of buttons), plus notes other modules add through `api.setDialogNote`.
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's roll-configuration-dialog)
+ * @updated v14.1.2 (the note says when a feat, item or effect changed the cover; buttons instead of a menu)
  *
  * Change from Simple Cover 5e: the cover condition is only sent to the GM when a target's selection changed, not for
  * every target on every change of the dialog.
  */
-import { COVER, COVER_TARGETS_PATH } from "../constants.js";
+import { COVER, COVER_TARGETS_PATH, LANG } from "../constants.js";
 import { MODULE_ID } from "../context.js";
 import { setCoverStatus } from "../cover/status.js";
 import { getHiddenNpcName } from "../integrations/modules.js";
@@ -60,6 +61,33 @@ function getTargetName(target, systemTargets) {
 }
 
 /**
+ * Why the cover differs from the scene's: "Half Cover on the scene, changed by Spell Sniper."
+ * @param {object} target  Stored target with `sceneCover` and `sources`.
+ * @returns {string}       HTML, or "" when no rule changed the cover.
+ */
+function explainSources(target) {
+    if (!target.sources?.length || !COVER.KEYS.includes(target.sceneCover)) return "";
+    const sources = game.i18n.getListFormatter().format(target.sources.map(s => foundry.utils.escapeHTML(String(s))));
+    if (target.sceneCover === "none") return _loc(`${LANG}.CoverHint.ChangedFromNone`, { sources });
+    return _loc(`${LANG}.CoverHint.ChangedBy`, { cover: _loc(COVER.LABEL[target.sceneCover]), sources });
+}
+
+/**
+ * The cover buttons of a note: one radio button per cover level, with the condition's icon.
+ * @param {string} selected  The selected cover level.
+ * @returns {object[]}
+ */
+function getCoverChoices(selected) {
+    return COVER.KEYS.map(value => ({
+        checked: value === selected,
+        img: COVER.IDS[value] ? (CONFIG.statusEffects.find(e => e.id === COVER.IDS[value])?.img ?? "") : "",
+        label: _loc(COVER.SHORT_LABEL[value]),
+        tooltip: _loc(COVER.LABEL[value]),
+        value
+    }));
+}
+
+/**
  * Enrich a note's hint and split its icon into an image path or icon classes.
  * @param {object} note
  * @returns {Promise<object>}
@@ -73,10 +101,28 @@ async function prepareNote(note) {
     const single = (content.content.childElementCount === 1) && (content.content.firstElementChild?.tagName === "P");
     return {
         ...note,
+        choices: COVER.KEYS.includes(note?.cover) ? getCoverChoices(note.cover) : null,
         iconPath: isPath ? icon : "",
         iconClass: isPath ? "" : icon,
         hint: single ? content.content.firstElementChild.innerHTML : enriched
     };
+}
+
+/**
+ * A click on a cover button: set the note's field and let the dialog rebuild the roll, as a changed menu did.
+ * @param {PointerEvent} event
+ */
+function onClickCoverChoice(event) {
+    const button = event.target.closest("[data-ndc-cover]");
+    const input = button?.parentElement.querySelector("input[type=hidden]");
+    if (!input || (input.value === button.dataset.ndcCover)) return;
+    input.value = button.dataset.ndcCover;
+    for (const other of button.parentElement.querySelectorAll("[data-ndc-cover]")) {
+        const active = other === button;
+        other.classList.toggle("active", active);
+        other.setAttribute("aria-pressed", String(active));
+    }
+    input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 /**
@@ -95,12 +141,10 @@ export async function onRenderRollConfigurationDialog(dialog, html) {
         const systemTargets = dialog.message?.data?.system?.targets ?? [];
         targets.forEach((target, index) => {
             const cover = target.newCover ?? target.originalCover ?? "none";
-            const statusId = COVER.IDS[cover];
             const tokenName = foundry.utils.escapeHTML(getTargetName(target, systemTargets));
             notes.push(prepareNote({
                 cover,
-                hint: _loc(COVER.HINT_KEYS[type][cover], { tokenName }),
-                icon: statusId ? (CONFIG.statusEffects[statusId]?.img ?? "") : "",
+                hint: [_loc(COVER.HINT_KEYS[type][cover], { tokenName }), explainSources(target)].filterJoin(" "),
                 label: _loc(COVER.LABEL_PREFIX_KEY),
                 name: `${MODULE_ID}.targets.${index}.newCover`
             }));
@@ -116,8 +160,10 @@ export async function onRenderRollConfigurationDialog(dialog, html) {
     }
     const configuration = html.querySelector(CONFIGURATION_SELECTOR);
     if (!configuration) return;
-    const rendered = await foundry.applications.handlebars.renderTemplate(NOTE_TEMPLATE, { notes: prepared, coverModes: COVER.LABEL });
+    const rendered = await foundry.applications.handlebars.renderTemplate(NOTE_TEMPLATE, { notes: prepared });
     html.querySelector(NOTES_SELECTOR)?.remove();
-    configuration.after(foundry.utils.parseHTML(rendered));
+    const fieldset = foundry.utils.parseHTML(rendered);
+    fieldset.addEventListener("click", onClickCoverChoice);
+    configuration.after(fieldset);
     dialog.setPosition();
 }

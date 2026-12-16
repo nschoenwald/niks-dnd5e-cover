@@ -43,6 +43,13 @@ export const COVER = Object.freeze({
         threeQuarters: "EFFECT.DND5E.StatusThreeQuartersCover",
         total: "EFFECT.DND5E.StatusTotalCover"
     }),
+    /** Short labels for the roll dialog's cover buttons. */
+    SHORT_LABEL: Object.freeze({
+        none: "DND5E.None",
+        half: "DND5E.CoverHalf",
+        threeQuarters: "DND5E.CoverThreeQuarters",
+        total: "DND5E.CoverTotal"
+    }),
     LABEL_PREFIX_KEY: "DND5E.Cover",
     HINT_KEYS: Object.freeze({
         attack: Object.freeze({

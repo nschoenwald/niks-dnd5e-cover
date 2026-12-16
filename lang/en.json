@@ -197,7 +197,9 @@
         "threeQuarters": "<strong>+5</strong> to this Dexterity saving throw.",
         "total": "Can't be targeted directly."
       },
-      "CoverModeChanged": "Cover mode changed"
+      "CoverModeChanged": "Cover mode changed",
+      "ChangedBy": "{cover} on the scene, changed by {sources}.",
+      "ChangedFromNone": "No cover on the scene, changed by {sources}."
     },
     "Flags": {
       "ignoreAllCover": {

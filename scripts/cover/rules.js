@@ -5,6 +5,7 @@
  *              the War Mage and Sacred Flame, the deprecated actor flags, and the Ignores Cover item property.
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's cover-rules)
+ * @updated v14.1.2 (reports the feats, items and effects that changed the cover, for the roll dialog note)
  *
  * Changes from Simple Cover 5e:
  * - Deprecated flags are read from this module's flag scope and from `flags.simplecover5e`, so actors keep them.
@@ -21,22 +22,25 @@ const WAND_OF_THE_WAR_MAGE_IDENTIFIERS = new Set([
 ]);
 
 /**
- * Whether an actor has an item: by identifier, the English name only as a fallback.
+ * An actor's item: by identifier, the English name only as a fallback.
  * @param {Actor} actor
  * @param {string} identifier
  * @param {RegExp} name
- * @returns {boolean}
+ * @returns {Item|null}
  */
-function hasItem(actor, identifier, name) {
-    return Boolean(actor?.items?.some(i => (i.identifier === identifier) || (!i.identifier && name.test(i.name ?? ""))));
+function findItem(actor, identifier, name) {
+    return actor?.items?.find(i => (i.identifier === identifier) || (!i.identifier && name.test(i.name ?? ""))) ?? null;
 }
 
-/** Rules built into the module, shaped like Active Effect changes; each applies only where `isApplicable` holds. */
+/**
+ * Rules built into the module, shaped like Active Effect changes. `sourceOf` returns the item the rule comes from
+ * (its name is shown in the roll dialog), or null where the rule doesn't apply.
+ */
 const BUILT_IN_RULES = [
     {
         type: "reduceTargetCover",
         value: 3,
-        isApplicable: ({ actor }) => hasItem(actor, "sharpshooter", /^sharpshooter$/i),
+        sourceOf: ({ actor }) => findItem(actor, "sharpshooter", /^sharpshooter$/i),
         conditions: [
             { k: `${MODULE_ID}.cover`, o: "in", v: ["half", "threeQuarters"] },
             { k: "roll.attack.type", v: "ranged" },
@@ -46,7 +50,7 @@ const BUILT_IN_RULES = [
     {
         type: "reduceTargetCover",
         value: 3,
-        isApplicable: ({ actor }) => hasItem(actor, "spell-sniper", /^spell sniper$/i),
+        sourceOf: ({ actor }) => findItem(actor, "spell-sniper", /^spell sniper$/i),
         conditions: [
             { k: `${MODULE_ID}.cover`, o: "in", v: ["half", "threeQuarters"] },
             { k: "roll.attack.classification", v: "spell" }
@@ -55,10 +59,10 @@ const BUILT_IN_RULES = [
     {
         type: "reduceTargetCover",
         value: 3,
-        isApplicable: ({ actor }) => Boolean(actor?.items?.some(i => {
+        sourceOf: ({ actor }) => actor?.items?.find(i => {
             const isWand = WAND_OF_THE_WAR_MAGE_IDENTIFIERS.has(i.identifier) || /^wand of the war mage/i.test(i.name ?? "");
             return isWand && (i.system?.equipped === true) && (i.system?.attuned === true);
-        })),
+        }) ?? null,
         conditions: [
             { k: `${MODULE_ID}.cover`, v: "half" },
             { k: "roll.attack.classification", v: "spell" }
@@ -67,7 +71,7 @@ const BUILT_IN_RULES = [
     {
         type: "reduceTargetCover",
         value: 3,
-        isApplicable: ({ item }) => (item?.identifier === "sacred-flame") || (!item?.identifier && /^sacred flame$/i.test(item?.name ?? "")),
+        sourceOf: ({ item }) => (((item?.identifier === "sacred-flame") || (!item?.identifier && /^sacred flame$/i.test(item?.name ?? ""))) ? item : null),
         conditions: [
             { k: `${MODULE_ID}.cover`, o: "in", v: ["half", "threeQuarters"] },
             { k: "roll.type", v: "save" }
@@ -128,6 +132,7 @@ function shimFlags(actor, type, category) {
                 const upper = COVER.ORDER[max] ?? COVER.ORDER.total;
                 rules.push({
                     type,
+                    source: name,
                     value: Math.min(shim.value ?? 2, count),
                     conditions: [{
                         k: `${MODULE_ID}.cover`,
@@ -176,13 +181,15 @@ export function initCoverRules() {
  * @param {Actor|null} [targetActor=null]
  * @param {string} [attackMode=""]           Attack mode of the roll (a thrown melee weapon is ranged).
  * @param {object} [rollData]                The activity's roll data for this attack mode, when already built.
- * @returns {{ cover: string, bonus: number|null }}
+ * @returns {{ cover: string, bonus: number|null, sources: string[] }}  `sources`: names of the feats, items and
+ *   effects that changed the cover.
  */
 export function ignoresCover(activity, cover = "none", targetActor = null, attackMode = "", rollData = null) {
     const { AppliedRules } = dnd5e.documents;
     const category = ["attack", "save"].includes(activity.type) ? activity.type : "d20";
     rollData ??= getActivityRollData(activity, attackMode);
     let effectiveCover = cover;
+    const sources = [];
 
     const applyRules = (type, actor, item, direction) => {
         const data = {
@@ -192,30 +199,40 @@ export function ignoresCover(activity, cover = "none", targetActor = null, attac
             // Conditions written for Simple Cover 5e (taken over by the migration) use its key
             [LEGACY_ID]: { cover: effectiveCover }
         };
-        const rules = [
-            ...shimFlags(actor, type, category),
-            ...BUILT_IN_RULES.filter(rule => (rule.type === type) && rule.isApplicable(activity))
-        ].map(rule => ({ ...rule, type: `${MODULE_ID}.${type}`, conditions: new dnd5e.Filter.Filter(rule.conditions) }));
-        let steps = 0;
+        const builtIn = BUILT_IN_RULES.filter(rule => rule.type === type)
+            .map(rule => ({ ...rule, source: rule.sourceOf(activity)?.name }))
+            .filter(rule => rule.source);
+        const rules = [...shimFlags(actor, type, category), ...builtIn]
+            .map(rule => ({ ...rule, type: `${MODULE_ID}.${type}`, conditions: new dnd5e.Filter.Filter(rule.conditions) }));
+        // The largest step count wins, as with dnd5e's `toLargest`; its rule names the source
+        let best = null;
         try {
-            steps = Math.trunc(AppliedRules
+            const matched = AppliedRules
                 .createIterator([...AppliedRules.collect(`${category}:${MODULE_ID}.${type}`, actor, item), ...rules])
-                .filterWith(data)
-                .toLargest(0));
+                .filterWith(data);
+            for (const rule of matched) {
+                const steps = Math.trunc(Number(rule.value) || 0);
+                if (steps > (best?.steps ?? 0)) best = { steps, source: rule.source ?? rule.effect?.name };
+            }
         } catch (err) {
             log("Cover rules failed", err);
         }
-        if (!steps) return;
-        effectiveCover = COVER.KEYS[Math.clamp(COVER.ORDER[effectiveCover] + (direction * steps), 0, 3)];
+        if (!best) return;
+        const before = effectiveCover;
+        effectiveCover = COVER.KEYS[Math.clamp(COVER.ORDER[effectiveCover] + (direction * best.steps), 0, 3)];
+        if ((effectiveCover !== before) && best.source) sources.push(best.source);
     };
 
     applyRules("increaseOwnCover", targetActor, null, 1);
     if ((category !== "d20") && (effectiveCover !== "none")) applyRules("reduceTargetCover", activity.actor, activity.item, -1);
 
     // Ignores Cover item property (deprecated by dnd5e-style rules, still honored)
-    if ((effectiveCover !== "none") && activity.item?.system?.properties?.has?.("ignoreCover")) effectiveCover = "none";
+    if ((effectiveCover !== "none") && activity.item?.system?.properties?.has?.("ignoreCover")) {
+        effectiveCover = "none";
+        sources.push(activity.item.name);
+    }
 
-    return { bonus: COVER.BONUS[effectiveCover], cover: effectiveCover };
+    return { bonus: COVER.BONUS[effectiveCover], cover: effectiveCover, sources };
 }
 
 /**

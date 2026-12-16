@@ -1,5 +1,10 @@
 # Changelog
 
+## [14.1.2] - 2026-12-16
+### Changed
+- **Cover Notes in Roll Dialogs**: The cover is chosen with a row of buttons (None, Half, Three Quarters, Total) instead of a menu.
+- **Cover Notes in Roll Dialogs**: When a feat, item or effect changes the cover, the note says so, e.g. "Half Cover on the scene, changed by Spell Sniper". With the note set to show only when there is cover, it now also shows when a feat took the cover away.
+
 ## [14.1.1] - 2026-12-16
 ### Fixed
 - **Hover Label**: The label is only rebuilt when the cover, the distance or its place changes. With Nik's DnD5e Tweaks' Armor Class on Hover, the cover icon no longer piles up in the AC label (update Nik's DnD5e Tweaks to 14.172.2 too).

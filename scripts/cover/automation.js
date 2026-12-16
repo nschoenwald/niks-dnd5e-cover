@@ -6,6 +6,7 @@
  *              movement.
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's cover-automation)
+ * @updated v14.1.2 (stores the scene's cover and the rules that changed it for the roll dialog note)
  * @updated v14.0.1 (always clears on turn change, end of combat and movement in combat; no settings)
  *
  * Changes from Simple Cover 5e:
@@ -114,17 +115,22 @@ function setAttackCoverBonus({ desiredBonus, targetActor, singleTarget = true, c
  * @param {object} message
  * @param {Actor} actor
  * @param {string} cover
+ * @param {object|null} [result]  The cover result: `sceneCover` before the rules, `coverSources` that changed it.
  */
-function setCoverTarget(message, actor, cover) {
+function setCoverTarget(message, actor, cover, result = null) {
     if (!message || !actor || !COVER.KEYS.includes(cover)) return;
+    const sceneCover = COVER.KEYS.includes(result?.sceneCover) ? result.sceneCover : cover;
+    const sources = (sceneCover !== cover) ? (result?.coverSources ?? []) : [];
+    // "Only with cover" also shows a note when a feat, item or effect took the cover away
     const mode = getSetting("coverHints");
-    if ((mode !== "always") && ((mode !== "conditional") || (cover === "none"))) return;
+    if ((mode !== "always") && ((mode !== "conditional") || ((cover === "none") && !sources.length))) return;
     let targets = foundry.utils.getProperty(message, COVER_TARGETS_PATH);
     if (!Array.isArray(targets)) {
         targets = [];
         foundry.utils.setProperty(message, COVER_TARGETS_PATH, targets);
     }
     const data = { newCover: null, originalCover: cover, uuid: actor.uuid };
+    if (sources.length) Object.assign(data, { sceneCover, sources });
     const index = targets.findIndex(t => t.uuid === actor.uuid);
     if (index >= 0) targets[index] = data;
     else targets.push(data);
@@ -176,7 +182,7 @@ export function onPreRollAttack(config, dialog, message) {
         setAttackCoverBonus({
             config, message, targetActor, desiredBonus: result?.bonus ?? COVER.BONUS[cover], singleTarget: targets.length === 1
         });
-        setCoverTarget(message, targetActor, cover);
+        setCoverTarget(message, targetActor, cover, result);
     }
 }
 
@@ -269,13 +275,15 @@ export function onPreRollSavingThrow(config, dialog, message) {
     }
 
     let cover = "none";
+    let result = null;
     if (!forceNoCover) {
         if (!attacker) return;
-        cover = getCover({ activity, attacker, includeEmbeddedCover: true, scene, target: targetToken })?.cover ?? "none";
+        result = getCover({ activity, attacker, includeEmbeddedCover: true, scene, target: targetToken });
+        cover = result?.cover ?? "none";
     }
     void setCoverStatus(actor.uuid, cover);
     setSaveCoverBonus(config.rolls?.[0], forceNoCover ? 0 : COVER.BONUS[cover], cover);
-    setCoverTarget(message, actor, cover);
+    setCoverTarget(message, actor, cover, result);
 }
 
 /**

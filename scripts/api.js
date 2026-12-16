@@ -111,7 +111,14 @@ function evaluateTargetCover(attackerDoc, targetDoc, scene, { debug, activity, a
             bonus = COVER.BONUS[embeddedCover];
         }
     }
-    if (activity) ({ cover, bonus } = ignoresCover(activity, cover, targetDoc.actor, attackMode, rollData));
+    // The cover before the rules and the feats, items and effects that changed it, for the roll dialog note
+    result.sceneCover = cover;
+    result.coverSources = [];
+    if (activity) {
+        const ruled = ignoresCover(activity, cover, targetDoc.actor, attackMode, rollData);
+        ({ cover, bonus } = ruled);
+        result.coverSources = ruled.sources;
+    }
     result.cover = cover;
     result.bonus = bonus;
     return { result, los };
