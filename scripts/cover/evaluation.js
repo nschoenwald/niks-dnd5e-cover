@@ -84,7 +84,7 @@ export default class CoverEvaluation {
         this.#debugShapes = debug ? { attacker: [], occluders: [], target: [] } : null;
         this.#settings = {
             creatureCover: getSetting("creatureCover"),
-            filteredTargetPoints: getSetting("filteredTargetPoints") ?? "dynamic",
+            filteredTargetPoints: getSetting("filteredTargetPoints") ?? "clear",
             ignoreFriendly: Boolean(getSetting("ignoreFriendly")),
             insetAttacker: Math.clamp(Number(getSetting("insetAttacker")) || 0, 1, maxInset),
             insetOccluder: Math.clamp(Number(getSetting("insetOccluder")) || 0, 0, maxInset),

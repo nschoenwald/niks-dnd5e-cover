@@ -19,12 +19,12 @@ https://github.com/nschoenwald/niks-dnd5e-cover/releases/latest/download/module.
 When you roll an attack against your targets, or a creature rolls a Dexterity saving throw, the module works out cover:
 
 - **Attacks.** Each target gets its own result. Its AC in the chat card includes the cover bonus (+2 Half, +5 Three-Quarters); with one target, the roll's target AC does too. Changing the attack mode in the roll dialog works cover out again.
-- **Saving throws.** Cover is measured from the caster, or for a placed area (cone, line, sphere…) from its point of origin. Areas that target a space, walls and rings get no cover. Total Cover stops a Dexterity saving throw with a notice.
+- **Saving throws.** Cover is measured from the caster, or for a placed area (cone, line, sphere…) from its point of origin when **No Cover from Areas of Effect** lets areas use cover. Areas that target a space, walls and rings get no cover. Total Cover stops a Dexterity saving throw with a notice.
 - **Roll dialog.** A **Cover** note per target shows the result, with a menu to change it for this roll (**Cover Notes in Roll Dialogs**: off, only when there is cover, or always).
 - **Cover Change Indicators.** The GM sees a warning icon on the chat card when a roller changed the cover in the dialog.
 - **Cover conditions.** The target gets dnd5e's Half, Three-Quarters or Total Cover condition. Players' rolls ask the GM to set it, so a GM has to be connected; a player can only change the cover of creatures they own or target.
-- **Clearing.** The conditions can clear on turn change or end of combat, and when a token moves in combat, for the combatants, every token of the scene, or only player-owned tokens (**Whose Cover Is Cleared**). The **Remove Cover Effects** button in the Token controls clears them on demand (GM).
-- **Only in Combat** limits all of this to running encounters. **No Cover from Areas of Effect** skips cover for areas cast at range, or for all areas.
+- **Clearing.** The conditions are removed from every token of the scene when the combat turn changes, the encounter ends, or a token moves during combat. The **Remove Cover Effects** button in the Token controls clears them on demand (GM).
+- **Only in Combat** limits all of this to running encounters. **No Cover from Areas of Effect** skips cover for all areas (default), only for areas cast at range, or for none.
 
 With **Cover Automation** off (Simple Cover's Library Mode), nothing happens on rolls; other modules and macros can still ask for cover through the [API](#for-other-modules). When midi-qol calculates cover with another module (its Cover Calculation set to anything but None or dnd5e status), the automation steps aside on its own.
 
@@ -32,7 +32,7 @@ With **Cover Automation** off (Simple Cover's Library Mode), nothing happens on 
 
 Other creatures block Cover Lines as 3D bodies with their token shape. Hidden, defeated and ethereal creatures, creatures with 0 max HP and tokens without an actor don't. A mount doesn't block its own rider's lines (with Nik's Rideable or Rideable).
 
-- **Cover from Creatures**: the most cover a creature can give (default Three-Quarters Cover; DMG 2024: Half Cover).
+- **Cover from Creatures**: the most cover a creature can give (default Half Cover, as in the DMG 2024; Simple Cover 5e used Three-Quarters Cover).
 - **Allies Don't Give Cover**: creatures of the attacker's disposition don't block.
 - **Height of Prone Creatures**: prone creatures count as one size smaller, or as half their height.
 
@@ -46,7 +46,7 @@ Walls that block movement give cover (**Walls That Give Cover**: or walls that b
 
 The module traces Cover Lines from the attacker corner with the clearest view to each corner of the target: 4 on square grids, 6 on hex grids, 8 for round tokens on gridless scenes. One blocked line gives Half Cover; 3 of 4, 4 of 6 or 6 of 8 give Three-Quarters Cover. Lines run in 3D and are tested at several heights of the target: a blocker has to hide at least half of the target's height for Half Cover and three quarters for Three-Quarters Cover (PHB 2024).
 
-- **Corners Behind Walls**: how target corners that the token's own movement can't reach (e.g. a token pressed against a wall) count: left out when other corners are free (Dynamic), as blocked, or as clear.
+- **Corners Behind Walls**: how target corners that the token's own movement can't reach (e.g. a token pressed against a wall) count: as clear (default), left out when other corners are free (Dynamic), or as blocked.
 - **Attacker / Target / Blocking Creature Inset**: how far the corners are moved inward, so lines that only graze a wall end or a creature's edge don't count.
 
 ## Gridless Scenes

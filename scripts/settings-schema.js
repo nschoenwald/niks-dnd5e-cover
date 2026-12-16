@@ -89,48 +89,13 @@ export function getSettingsSchema() {
                             key: "ignoreAOECover",
                             introduced: "14.0.0",
                             name: "No Cover from Areas of Effect",
-                            hint: "Saving throws against areas of effect ignore cover. Ranged areas covers areas that aren't cast on yourself or by touch (Fireball, not Burning Hands).",
+                            hint: "Saving throws against areas of effect ignore cover (default: all areas). Ranged areas covers areas that aren't cast on yourself or by touch (Fireball, not Burning Hands).",
                             type: "Select",
-                            default: "none",
+                            default: "all",
                             choices: [
                                 { value: "none", label: "Off: areas use cover" },
                                 { value: "range", label: "Ranged areas" },
                                 { value: "all", label: "All areas" }
-                            ],
-                            scope: "world",
-                            parentKey: "enableCoverAutomation"
-                        },
-                        {
-                            key: "rmvCovCombat",
-                            introduced: "14.0.0",
-                            name: "Clear Cover on Turn Change",
-                            hint: "Removes the cover conditions when the combat turn changes or the encounter ends.",
-                            type: "Boolean",
-                            default: true,
-                            scope: "world",
-                            parentKey: "enableCoverAutomation"
-                        },
-                        {
-                            key: "rmvCovMovement",
-                            introduced: "14.0.0",
-                            name: "Clear Cover on Movement",
-                            hint: "Removes the cover conditions when a token moves during combat.",
-                            type: "Boolean",
-                            default: false,
-                            scope: "world",
-                            parentKey: "enableCoverAutomation"
-                        },
-                        {
-                            key: "coverRemovalScope",
-                            introduced: "14.0.0",
-                            name: "Whose Cover Is Cleared",
-                            hint: "Which tokens lose their cover conditions when cover is cleared (turn change, movement, or the Remove Cover Effects button of the token controls).",
-                            type: "Select",
-                            default: "combatants",
-                            choices: [
-                                { value: "all", label: "All tokens on the scene" },
-                                { value: "combatants", label: "Combatants only" },
-                                { value: "players", label: "Player-owned tokens only" }
                             ],
                             scope: "world",
                             parentKey: "enableCoverAutomation"
@@ -149,9 +114,9 @@ export function getSettingsSchema() {
                             docs: "cover-from-creatures",
                             keywords: ["creature", "token", "ally", "enemy", "half cover"],
                             name: "Cover from Creatures",
-                            hint: "The cover a Cover Line gets when it passes through another creature. The rules give half cover; three-quarters was Simple Cover 5e's default.",
+                            hint: "The cover a Cover Line gets when it passes through another creature. The rules give half cover (default); three-quarters was Simple Cover 5e's default.",
                             type: "Select",
-                            default: "threeQuarters",
+                            default: "half",
                             choices: COVER_CHOICES,
                             scope: "world"
                         },
@@ -203,9 +168,9 @@ export function getSettingsSchema() {
                             docs: "cover-engine",
                             keywords: ["corner", "wall", "clipping", "sample", "inset", "engine"],
                             name: "Corners Behind Walls",
-                            hint: "When a wall cuts through the target's space, some of its corners can't be reached. Dynamic counts only the reachable corners, Blocked counts the others as blocked lines, Clear ignores them.",
+                            hint: "When a wall cuts through the target's space, some of its corners can't be reached. Clear (default) ignores them, Dynamic counts only the reachable corners, Blocked counts the others as blocked lines.",
                             type: "Select",
-                            default: "dynamic",
+                            default: "clear",
                             choices: [
                                 { value: "dynamic", label: "Dynamic" },
                                 { value: "blocked", label: "Blocked" },

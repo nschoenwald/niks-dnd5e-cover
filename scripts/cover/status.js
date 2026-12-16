@@ -5,6 +5,7 @@
  *              change, movement or from the token controls.
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's cover-status)
+ * @updated v14.0.1 (clearing covers every token of the combat's scene; the scope setting is gone)
  *
  * Changes from Simple Cover 5e:
  * - The GM sets a cover condition for a player only on an actor the player owns or has targeted (Simple Cover set
@@ -12,7 +13,7 @@
  * - Clearing cover skips actors without a cover condition, and does nothing when no actor has one.
  */
 import { COVER, COVER_STATUS_IDS } from "../constants.js";
-import { MODULE_ID, debug, getSetting, log } from "../context.js";
+import { MODULE_ID, debug, log } from "../context.js";
 
 export const QUERY_NAME = `${MODULE_ID}.setCoverStatus`;
 
@@ -158,7 +159,8 @@ async function toggleCoverStatus(actor, cover) {
 /* -------------------------------------------- */
 
 /**
- * Remove the cover conditions this module manages from the tokens of the "Whose Cover Is Cleared" setting.
+ * Remove the cover conditions this module manages from every token of the combat's scene (or of the viewed scene
+ * without a combat). Cover conditions are set on targets, which need not be combatants.
  * @param {Combat|null} combat
  * @returns {Promise<void>}
  */
@@ -167,7 +169,7 @@ export async function clearSystemCoverEffects(combat) {
         const systemIds = systemCoverEffectIds();
         const operations = [];
         const seen = new Set();
-        for (const actor of resolveActors(combat, getSetting("coverRemovalScope"))) {
+        for (const actor of resolveActors(combat)) {
             if (!actor || seen.has(actor.uuid)) continue;
             seen.add(actor.uuid);
             if (!COVER_STATUS_IDS.some(id => actor.statuses.has(id))) continue;
@@ -181,16 +183,11 @@ export async function clearSystemCoverEffects(combat) {
 }
 
 /**
- * Actors of a clearing scope: "combatants" of the combat, else the tokens of the combat's (or viewed) scene, all of
- * them ("all") or the player-owned ones ("players").
+ * Actors of the tokens of the combat's scene, or of the viewed scene without a combat.
  * @param {Combat|null} combat
- * @param {string} scope
  * @returns {Actor[]}
  */
-function resolveActors(combat, scope) {
-    if (scope === "combatants") return (combat?.combatants.contents ?? []).map(c => c.actor ?? c.token?.actor);
+function resolveActors(combat) {
     const scene = combat?.scene ?? combat?.combatants.find(c => c.token)?.token?.parent ?? canvas?.scene;
-    let tokens = scene?.tokens.contents ?? [];
-    if (scope === "players") tokens = tokens.filter(td => td.hasPlayerOwner);
-    return tokens.map(td => td.actor);
+    return (scene?.tokens.contents ?? []).map(td => td.actor);
 }

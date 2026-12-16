@@ -1,5 +1,14 @@
 # Changelog
 
+## [14.0.1] - 2026-12-16
+### Changed
+- **Cover from Creatures**: Now gives Half Cover by default, as in the DMG 2024 (was Three-Quarters Cover).
+- **Corners Behind Walls**: Now counts target corners behind a wall as clear by default (was Dynamic).
+- **No Cover from Areas of Effect**: Now on for all areas by default (was off).
+- **Clearing cover**: Cover conditions are now always removed when the combat turn changes, the encounter ends or a token moves during combat, from every token of the scene. The settings Clear Cover on Turn Change, Clear Cover on Movement and Whose Cover Is Cleared are gone.
+
+Worlds where the changed defaults were set keep their choice, also when it was set in Simple Cover 5e.
+
 ## [14.0.0] - 2026-12-16
 
 First release of Nik's DnD5e Cover, a rewrite of [Simple Cover 5e](https://github.com/Kapuzenjoe/simplecover5e) 2.3.1 by Peterlankton for Foundry VTT 14.371 and dnd5e 6.1.2.

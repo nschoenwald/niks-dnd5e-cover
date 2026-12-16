@@ -6,6 +6,7 @@
  *              movement.
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's cover-automation)
+ * @updated v14.0.1 (always clears on turn change, end of combat and movement in combat; no settings)
  *
  * Changes from Simple Cover 5e:
  * - Area saves find the area's region on the scene of the roll, not on the scene the user views, and measure from the
@@ -63,13 +64,13 @@ export function initAutomation() {
  * @param {Combat} combat
  */
 async function onCombatChange(combat) {
-    if (!game.users.activeGM?.isSelf || !getSetting("rmvCovCombat") || !rollAutomationEnabled(combat)) return;
+    if (!game.users.activeGM?.isSelf || !rollAutomationEnabled(combat)) return;
     await clearSystemCoverEffects(combat);
 }
 
 async function onMoveToken() {
     const combat = game.combats?.active;
-    if (!combat || !game.users.activeGM?.isSelf || !getSetting("rmvCovMovement") || !rollAutomationEnabled(combat)) return;
+    if (!combat || !game.users.activeGM?.isSelf || !rollAutomationEnabled(combat)) return;
     await clearSystemCoverEffects(combat);
 }
 

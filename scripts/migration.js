@@ -25,7 +25,7 @@ export const MIGRATION_VERSION = 1;
 
 /** World settings copied under the same key. */
 const WORLD_KEYS = [
-    "coverRemovalScope", "onlyInCombat", "rmvCovCombat", "rmvCovMovement", "coverHints", "coverHintsGmMessage",
+    "onlyInCombat", "coverHints", "coverHintsGmMessage",
     "creatureCover", "wallCoverType", "ignoreAOECover", "ignoreFriendly", "proneCreatures", "hover",
     "gridlessDistanceMode", "gridlessTokenShape", "debugCover", "insetAttacker", "insetTarget", "insetOccluder",
     "filteredTargetPoints"
