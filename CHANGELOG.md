@@ -1,5 +1,9 @@
 # Changelog
 
+## [14.1.1] - 2026-12-16
+### Fixed
+- **Hover Label**: The label is only rebuilt when the cover, the distance or its place changes. With Nik's DnD5e Tweaks' Armor Class on Hover, the cover icon no longer piles up in the AC label (update Nik's DnD5e Tweaks to 14.172.2 too).
+
 ## [14.1.0] - 2026-12-16
 ### Added
 - **Cover per wall**: The wall configuration has a new **Cover** choice under Restrictions, so a wall can give No, Half, Three-Quarters or Total Cover instead of the usual Total Cover. For example, set a portcullis to Three-Quarters Cover. An open door still gives no cover.

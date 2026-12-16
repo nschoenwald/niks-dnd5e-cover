@@ -4,6 +4,7 @@
  *              the distance between them, in a label styled like the ruler's. Targeted tokens can keep the label.
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's canvas/hover)
+ * @updated v14.1.1 (the label is only rebuilt when its content or place changes)
  *
  * The label is a `.waypoint-label.hover-distance-label` in `#hud #measurement`, positioned with `--position-x`,
  * `--position-y`, `--transformX`, `--transformY` and `--ui-scale`, 16px (× UI scale) from the token, with the cover
@@ -62,7 +63,8 @@ export function initHover() {
     });
     Hooks.on("controlToken", () => refreshAllDebounced());
     Hooks.on("refreshToken", (token, flags) => {
-        if (flags.refreshVisibility) labels.get(token.id)?.classList.toggle("hidden", !token.visible);
+        const label = labels.get(token.id);
+        if (flags.refreshVisibility && label) setVisible(label, token.visible);
     });
     Hooks.on("moveToken", async (document, movement) => {
         cache.clear();
@@ -161,14 +163,24 @@ function refreshTokenLabel(token) {
     const hud = document.querySelector("#hud #measurement");
     if ((!showCover && !showDistance) || !hud) return removeLabel(token.id);
 
+    // Rebuild only when the content or place changed: Armor Class on Hover takes the cover icon out of the label and
+    // lays itself out again whenever a label comes or goes
+    const distanceText = showDistance
+        ? `${distance.toLocaleString(game.i18n.lang)} ${token.scene?.grid?.units ?? ""}`.trim() : "";
+    const place = layout(token);
+    const key = JSON.stringify([showCover ? cover : "", distanceText, place]);
+    const existing = labels.get(token.id);
+    if (existing?.isConnected && (existing.dataset.ndcKey === key)) return setVisible(existing, token.visible);
+
     const label = document.createElement("div");
     label.classList.add("waypoint-label", "hover-distance-label", "ndc-hover-label");
+    label.dataset.ndcKey = key;
     if (showDistance) {
         const icon = document.createElement("i");
         icon.className = "icon fa-solid fa-ruler";
         const total = document.createElement("span");
         total.className = "total-measurement";
-        total.textContent = `${distance.toLocaleString(game.i18n.lang)} ${token.scene?.grid?.units ?? ""}`.trim();
+        total.textContent = distanceText;
         label.append(icon, total);
     }
     if (showCover) {
@@ -177,18 +189,19 @@ function refreshTokenLabel(token) {
         img.style.backgroundImage = `url("${CONFIG.statusEffects[COVER.IDS[cover]]?.img ?? ""}")`;
         label.append(img);
     }
-    position(label, token);
+    position(label, place);
+    setVisible(label, token.visible);
     removeLabel(token.id);
     hud.append(label);
     labels.set(token.id, label);
 }
 
 /**
- * Place a label at its token.
- * @param {HTMLElement} label
+ * Where a token's label goes.
  * @param {Token} token
+ * @returns {{ x: number, y: number, transformY: string, uiScale: number }}
  */
-function position(label, token) {
+function layout(token) {
     const uiScale = canvas.dimensions.uiScale;
     const center = token.center ?? { x: token.x, y: token.y };
     let y;
@@ -208,12 +221,30 @@ function position(label, token) {
     }
     const x = center.x + (Number(getSetting("hoverLabelXOffset")) || 0);
     y += Number(getSetting("hoverLabelYOffset")) || 0;
+    return { x, y, transformY, uiScale };
+}
+
+/**
+ * Place a label.
+ * @param {HTMLElement} label
+ * @param {{ x: number, y: number, transformY: string, uiScale: number }} place
+ */
+function position(label, { x, y, transformY, uiScale }) {
     label.style.setProperty("--transformX", "-50%");
     label.style.setProperty("--transformY", transformY);
     label.style.setProperty("--position-x", `${x}px`);
     label.style.setProperty("--position-y", `${y}px`);
     label.style.setProperty("--ui-scale", uiScale);
-    label.classList.toggle("hidden", !token.visible);
+}
+
+/**
+ * Show or hide a label with its token. A label Armor Class on Hover hid (it took the only content, the cover icon,
+ * and flagged it `data-nd5t-hidden`) stays hidden.
+ * @param {HTMLElement} label
+ * @param {boolean} visible
+ */
+function setVisible(label, visible) {
+    label.classList.toggle("hidden", !visible || (label.dataset.nd5tHidden === "true"));
 }
 
 /**
