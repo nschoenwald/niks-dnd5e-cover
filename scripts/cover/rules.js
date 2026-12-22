@@ -6,6 +6,7 @@
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's cover-rules)
  * @updated v14.1.2 (reports the feats, items and effects that changed the cover, for the roll dialog note)
+ * @updated v14.3.0 (the Ignores Cover property no longer ignores Total Cover)
  *
  * Changes from Simple Cover 5e:
  * - Deprecated flags are read from this module's flag scope and from `flags.simplecover5e`, so actors keep them.
@@ -227,7 +228,8 @@ export function ignoresCover(activity, cover = "none", targetActor = null, attac
     if ((category !== "d20") && (effectiveCover !== "none")) applyRules("reduceTargetCover", activity.actor, activity.item, -1);
 
     // Ignores Cover item property (deprecated by dnd5e-style rules, still honored)
-    if ((effectiveCover !== "none") && activity.item?.system?.properties?.has?.("ignoreCover")) {
+    // Total Cover stays: there is nothing to aim at
+    if (["half", "threeQuarters"].includes(effectiveCover) && activity.item?.system?.properties?.has?.("ignoreCover")) {
         effectiveCover = "none";
         sources.push(activity.item.name);
     }

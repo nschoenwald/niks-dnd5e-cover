@@ -10,21 +10,23 @@
  *
  * @introduced v14.0.0
  * @updated v14.1.0 (wall cover choice)
+ * @updated v14.3.0 (shared cover cache)
  */
 import { createApi } from "./api.js";
 import { onRenderChatMessage } from "./apps/chat-message.js";
 import CoverObstacleRegionBehaviorConfig from "./apps/region-behavior-config.js";
 import { onRenderRollConfigurationDialog } from "./apps/roll-dialog.js";
 import { clearCoverDebug } from "./canvas/debug.js";
-import { initHover, invalidateHover } from "./canvas/hover.js";
+import { initHover } from "./canvas/hover.js";
 import { onPreCreateToken, onTokenShapeSettingChange } from "./canvas/token-shape.js";
 import { COVER_OBSTACLE_TYPE, LANG } from "./constants.js";
 import { MODULE_ID } from "./context.js";
 import { initAutomation } from "./cover/automation.js";
+import { initCoverCache, invalidateCover } from "./cover/cache.js";
 import CoverObstacleRegionBehaviorType from "./cover/obstacle.js";
 import { initCoverRules } from "./cover/rules.js";
 import { initWallCover } from "./cover/wall-cover.js";
-import { QUERY_NAME, clearSystemCoverEffects, onSetCoverStatusQuery } from "./cover/status.js";
+import { QUERY_NAME, clearCover, onSetCoverStatusQuery } from "./cover/status.js";
 import { registerMigrationSettings, runMigration } from "./migration.js";
 import { getSettingsSchema } from "./settings-schema.js";
 
@@ -36,7 +38,7 @@ const ON_CHANGE = Object.freeze({
     gridlessTokenShape: onTokenShapeSettingChange
 });
 
-/** Settings whose change alters the cover of tokens on the canvas: the hover labels are refreshed. */
+/** Settings of the cover engine and the hover label: cached results are dropped and the labels refreshed. */
 const ENGINE_KEYS = new Set([
     "creatureCover", "ignoreFriendly", "proneCreatures", "wallCoverType", "filteredTargetPoints", "insetAttacker",
     "insetTarget", "insetOccluder", "gridlessDistanceMode", "hover", "clientEnableHover", "targetLabels",
@@ -61,7 +63,7 @@ function registerSettings() {
         const refresh = ENGINE_KEYS.has(entry.key);
         if (onChange || refresh) {
             data.onChange = (...args) => {
-                if (refresh) invalidateHover();
+                if (refresh) invalidateCover();
                 onChange?.(...args);
             };
         }
@@ -96,7 +98,7 @@ function onGetSceneControlButtons(controls) {
         button: true,
         icon: "fa-solid fa-shield-exclamation",
         name: MODULE_ID,
-        onChange: () => clearSystemCoverEffects(game.combats.active),
+        onChange: () => clearCover(canvas.scene, { all: true }),
         order: Object.keys(controls.tokens.tools).length,
         title: `${LANG}.Controls.ClearCover.Title`
     };
@@ -117,6 +119,7 @@ Hooks.once("init", () => {
     CONFIG.queries[QUERY_NAME] = onSetCoverStatusQuery;
     initCoverRules();
     registerRegionBehavior();
+    initCoverCache();
     initAutomation();
     initHover();
     initWallCover();

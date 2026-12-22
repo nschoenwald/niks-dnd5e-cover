@@ -5,13 +5,10 @@
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's roll-configuration-dialog)
  * @updated v14.1.2 (the note says when a feat, item or effect changed the cover; buttons instead of a menu)
- *
- * Change from Simple Cover 5e: the cover condition is only sent to the GM when a target's selection changed, not for
- * every target on every change of the dialog.
+ * @updated v14.3.0 (a changed selection only counts for the roll; automation.js sets the condition when it's made)
  */
 import { COVER, COVER_TARGETS_PATH, LANG } from "../constants.js";
 import { MODULE_ID } from "../context.js";
-import { setCoverStatus } from "../cover/status.js";
 import { getHiddenNpcName } from "../integrations/modules.js";
 
 const CONFIGURATION_SELECTOR = "[data-application-part=\"configuration\"]";
@@ -35,12 +32,10 @@ export function applyDialogCoverOverride(app, formData) {
         if (!path.startsWith(prefix) || !path.endsWith(".newCover") || !COVER.KEYS.includes(selected)) continue;
         const target = targets[Number(path.slice(prefix.length, -".newCover".length))];
         if (!target) continue;
-        const before = target.newCover ?? target.originalCover ?? "none";
         target.newCover = (selected === target.originalCover) ? null : selected;
         const resolvedCover = target.newCover ?? target.originalCover ?? "none";
         const targetActor = fromUuidSync(target.uuid);
         if (!targetActor) continue;
-        if (resolvedCover !== before) void setCoverStatus(targetActor.uuid, resolvedCover);
         changes.push({ resolvedBonus: COVER.BONUS[resolvedCover], resolvedCover, targetActor });
     }
     return changes;

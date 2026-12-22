@@ -1,15 +1,21 @@
 /**
  * Feature: Cover Engine
- * Description: DMG-style cover and line of sight of a target against an attacker on one scene. Cover Lines run from
- *              each attacker corner to the target's corners and are tested against walls, creature prisms and Cover
- *              Obstacle regions at several heights of the target. The best (least blocked) corner wins.
+ * Description: Cover and line of sight of a target against an attacker on one scene, DMG-style. Collects what the
+ *              rating needs from the scene (corners, walls, creatures, Cover Obstacle regions, settings) as plain
+ *              data; `geometry.js` works out the cover from it.
  *
  * @introduced v14.0.0 (rewrite of Simple Cover 5e 2.3.1's CoverEvaluation)
  * @updated v14.1.0 (walls with a cover choice give that cover, see wall-cover.js)
+ * @updated v14.3.0 (the math moved to geometry.js; walls are read once per evaluation instead of testing every probe
+ *          with core's collision test)
+ *
+ * Walls: the edges in the box around attacker and target are read from the Levels of both. Heights of Nik's Wall
+ * Height come with them. Core's own collision test (`blocks`) is only used where the edges don't tell everything:
+ * a module that changes core's test is active (see `changesWallCollision`), or a sight line can leave the scene
+ * rectangle, whose border blocks sight. Surfaces are tested per probe, when the Levels have any.
  *
  * Changes from Simple Cover 5e:
- * - Only creatures and regions inside the box around attacker and target are tested, each line first against a
- *   bounding box. Simple Cover tested every token and region of the scene on every probe of every line.
+ * - Only creatures and regions inside the box around attacker and target are tested.
  * - Each token's corners are constrained to its space with one sweep polygon per token and evaluation. Core's
  *   `_constrainTestPoints` built a new sweep for every sample of a token (16 for a Gargantuan creature).
  * - Total cover from walls drops to three-quarters when the attacker can see the target, unless one of the best
@@ -17,18 +23,22 @@
  *   line anywhere in the evaluation hit a creature or region with total cover.
  * - Nothing to evaluate gives no cover instead of three-quarters.
  */
-import { COVER, COVER_OBSTACLE_TYPE, coverKey } from "../constants.js";
+import { COVER, COVER_OBSTACLE_TYPE } from "../constants.js";
 import { getSetting } from "../context.js";
-import { getRiderIds, getWallHeightBounds, ignoresWalls } from "../integrations/modules.js";
-import { WALL_COVER_LEVELS, edgeCover, getWallOverrides } from "./wall-cover.js";
+import { changesWallCollision, getRiderIds, getWallHeightBounds, getWallHeightRange, ignoresWalls } from "../integrations/modules.js";
+import { polygonContains, levelSplitAt, rateCover, testLineOfSight } from "./geometry.js";
+import { getWallCover } from "./wall-cover.js";
 import {
     applyProneMode, getCreatureHeight, getTokenExternalRadius, isBlockingCreatureToken, isEllipse
 } from "../utils/tokens.js";
 
 /**
  * @typedef {import("../utils/tokens.js").Position} Position
- * @typedef {import("../constants.js").CoverLevel} CoverLevel
- * @typedef {{ polygon: PIXI.Polygon, bounds: PIXI.Rectangle, minZ: number, maxZ: number }} OccluderPrism
+ * @typedef {import("./geometry.js").CoverLevel} CoverLevel
+ * @typedef {import("./geometry.js").CoverInput} CoverInput
+ * @typedef {import("./geometry.js").PrismData} PrismData
+ * @typedef {import("./geometry.js").ObstacleData} ObstacleData
+ * @typedef {import("./geometry.js").WallData} WallData
  * @typedef {{ hasLOS: boolean, targetLosPoints: { x: number, y: number, blocked: boolean }[] }} LosResult
  * @typedef {{ cover: CoverLevel, bonus: number|null, debugTokenShapes?: object, debugSegments?: object[] }} CoverResult
  */
@@ -47,14 +57,6 @@ export default class CoverEvaluation {
     /** @type {object} Settings, read once per evaluation. */
     #settings;
 
-    /**
-     * Walls with a cover choice: the choices by wall endpoints, the levels present, and the boundary shapes that filter
-     * core's collision test (`default`: walls without a choice, `los`: walls that can give Total Cover, and one per
-     * level: only the walls with that choice). Null when the scene has none.
-     * @type {{ levels: string[], filters: Record<string, PIXI.Rectangle> }|null}
-     */
-    #wallOverrides;
-
     /** @type {number} Elevation of the attacker's vision origin (prone mode applied). */
     #attackerVisionElevation;
 
@@ -63,12 +65,6 @@ export default class CoverEvaluation {
 
     /** @type {number} Elevation of the target's bottom, or of its vision origin without a height. */
     #targetBottom;
-
-    /** @type {OccluderPrism[]} */
-    #prisms = [];
-
-    /** @type {{ obstacle: object, tokenResult: object|null, attackerInside: boolean }[]} */
-    #regionObstacles = [];
 
     /** @type {Map<string, object|null>} Per token: the sweep polygon its test points are constrained to. */
     #constraints = new Map();
@@ -102,18 +98,12 @@ export default class CoverEvaluation {
             wallCover: ignoresWalls(attackerDoc?.actor) ? "threeQuarters" : "total",
             wallType: getSetting("wallCoverType")
         };
-        this.#wallOverrides = buildWallOverrideFilters(scene);
         this.#attackerVisionElevation = resolveVisionElevation(attackerDoc);
         this.#targetHeight = getCreatureHeight(targetDoc);
         this.#targetBottom = this.#targetHeight ? Number(targetDoc?.elevation ?? 0) : resolveVisionElevation(targetDoc);
     }
 
     /* -------------------------------------------- */
-
-    /** @type {number} */
-    get #distancePixels() {
-        return this.#scene.dimensions?.distancePixels ?? 1;
-    }
 
     /**
      * The Level of positions without one: the viewed Level of the active scene, else the scene's initial Level.
@@ -142,89 +132,70 @@ export default class CoverEvaluation {
      * @returns {CoverResult}
      */
     evaluateCover() {
-        this.#los = null;
-        const area = this.#getArea();
-        this.#prisms = this.#collectCreaturePrisms(area);
-        this.#regionObstacles = this.#collectRegionObstacles(area);
-
-        const attackerSamples = this.#prepareSamples(this.#attacker, this.#attackerVisionElevation);
-        const targetSamples = this.#prepareSamples(this.#target, this.#targetBottom + (this.#targetHeight / 2));
-        const attackerCornerSets = attackerSamples
-            .map(center => this.#buildCorners(center, this.#attacker, this.#settings.insetAttacker))
-            .filter(corners => corners.length);
-        this.#debugShapes?.attacker.push(...attackerCornerSets);
-
-        let best = null;
-        for (const center of targetSamples) {
-            const targetCorners = this.#buildCorners(center, this.#target, this.#settings.insetTarget);
-            if (!targetCorners.length) continue;
-            this.#debugShapes?.target.push(targetCorners);
-
-            for (const attackerCorners of attackerCornerSets) {
-                for (const aCorner of attackerCorners) {
-                    const rating = this.#rateCorner(aCorner, targetCorners);
-                    if (!best || (rating.coverLevel < best.coverLevel)
-                        || ((rating.coverLevel === best.coverLevel) && (rating.reachable > best.reachable))) {
-                        best = rating;
-                        if (!this.#debugShapes && rating.clear) return this.#toResult("none", []);
-                    }
-                }
-            }
-        }
-        if (!best) return this.#toResult("none", []);
-
-        let cover = coverKey(best.coverLevel);
-        if ((cover === "total") && !best.segs.some(seg => seg.nonWallTotal)) {
-            this.#los = this.evaluateLOS();
-            if (this.#los.hasLOS) {
-                cover = "threeQuarters";
-                for (const seg of best.segs) {
-                    if (seg.lineCover !== "total") continue;
-                    seg.lineCover = "threeQuarters";
-                    seg.reach = true;
-                }
-            }
-        }
-        return this.#toResult(cover, best.segs);
+        const shapes = this.#debugShapes;
+        const { cover, segs, los } = rateCover(this.#collectInput(), { keepProbes: Boolean(shapes) });
+        this.#los = los;
+        const bonus = COVER.BONUS[cover] ?? null;
+        return shapes ? { bonus, cover, debugTokenShapes: shapes, debugSegments: segs } : { bonus, cover };
     }
-
-    /* -------------------------------------------- */
 
     /**
      * Whether the attacker has line of sight to the target, considering walls only.
      * @returns {LosResult}
      */
     evaluateLOS() {
-        const attacker = this.#attacker;
-        const target = this.#target;
-        if (!attacker || !target) return { hasLOS: true, targetLosPoints: [] };
-
-        const origin = { ...(attacker.getVisionOrigin?.() ?? attacker.getCenterPoint?.() ?? { x: attacker.x, y: attacker.y }) };
-        origin.elevation = this.#attackerVisionElevation;
-        origin.level = attacker.level ?? this.#level;
-
-        const points = target.getVisibilityTestPoints?.() ?? [{ elevation: target.elevation ?? 0, x: target.x, y: target.y }];
-        const targetLevel = target.level ?? this.#level;
-        const targetRange = [this.#targetBottom, this.#targetBottom + this.#targetHeight];
-        const targetLosPoints = [];
-        let hasLOS = false;
-        for (const p of points) {
-            p.level = targetLevel;
-            const blocked = this.#wallsBlock(origin, p, {
-                elevations: targetRange, type: this.#settings.wallType, filter: this.#wallOverrides?.filters.los
-            });
-            targetLosPoints.push({ blocked, x: p.x, y: p.y });
-            if (!blocked) {
-                hasLOS = true;
-                if (!this.#debugShapes) break;
-            }
-        }
-        return { hasLOS, targetLosPoints };
+        if (!this.#attacker || !this.#target) return { hasLOS: true, targetLosPoints: [] };
+        const input = { ...this.#collectWalls(this.#getArea()), los: this.#getSightLines() };
+        return testLineOfSight(input, { all: Boolean(this.#debugShapes) });
     }
 
     /* -------------------------------------------- */
-    /*  Setup                                       */
+    /*  Collecting                                  */
     /* -------------------------------------------- */
+
+    /**
+     * Everything the rating needs, as plain data.
+     * @returns {CoverInput}
+     */
+    #collectInput() {
+        const { creatureCover, filteredTargetPoints, insetAttacker, insetTarget, wallCover } = this.#settings;
+        const area = this.#getArea();
+        const cornersOf = (doc, elevation, inset) => this.#prepareSamples(doc, elevation)
+            .map(center => this.#buildCorners(center, doc, inset))
+            .filter(corners => corners.length);
+        const attackerCorners = cornersOf(this.#attacker, this.#attackerVisionElevation, insetAttacker);
+        const targetCorners = cornersOf(this.#target, this.#targetBottom + (this.#targetHeight / 2), insetTarget);
+        this.#debugShapes?.attacker.push(...attackerCorners);
+        this.#debugShapes?.target.push(...targetCorners);
+        const getSightLines = () => this.#getSightLines();
+        let sightLines = null;
+        return {
+            lines: this.#lines,
+            creatureCover, filteredTargetPoints, wallCover,
+            attacker: { elevation: this.#attackerVisionElevation, corners: attackerCorners },
+            target: { bottom: this.#targetBottom, height: this.#targetHeight, corners: targetCorners },
+            ...this.#collectWalls(area),
+            prisms: this.#collectCreaturePrisms(area),
+            obstacles: this.#collectObstacles(area),
+            // Only read when the lines give Total Cover
+            get los() {
+                return sightLines ??= getSightLines();
+            }
+        };
+    }
+
+    /**
+     * The attacker's vision origin and the target's visibility test points.
+     * @returns {{ origin: object, points: object[] }}
+     */
+    #getSightLines() {
+        const { x, y } = this.#attacker.getVisionOrigin?.() ?? this.#attacker.getCenterPoint?.() ?? this.#attacker;
+        const target = this.#target;
+        return {
+            origin: { x, y, elevation: this.#attackerVisionElevation },
+            points: target.getVisibilityTestPoints?.() ?? [{ x: target.x, y: target.y, elevation: target.elevation ?? 0 }]
+        };
+    }
 
     /**
      * The box every Cover Line lies in: the union of the attacker's and the target's space.
@@ -245,17 +216,106 @@ export default class CoverEvaluation {
     }
 
     /**
+     * The walls that can lie on a line, and the blockers that have to be tested through Foundry.
+     * @param {PIXI.Rectangle} area
+     * @returns {{ walls: WallData[], levelSplit: object|null, blocks: Function|null }}
+     */
+    #collectWalls(area) {
+        const scene = this.#scene;
+        const { wallType: type } = this.#settings;
+        const levelOf = doc => scene.levels.get(doc?.level?.id ?? doc?.level) ?? this.#level;
+        const from = levelOf(this.#attacker);
+        const to = levelOf(this.#target);
+        const levels = (from === to) ? [from] : [from, to];
+        const rangeOf = level => [level.elevation.bottom, level.elevation.top];
+        const levelSplit = (levels.length > 1) ? { from: rangeOf(from), to: rangeOf(to) } : null;
+
+        const { rect, sceneRect } = scene.dimensions;
+        const bounds = (type === "sight") ? sceneRect : rect;
+        const insideBounds = (area.left >= bounds.left) && (area.right <= bounds.right)
+            && (area.top >= bounds.top) && (area.bottom <= bounds.bottom);
+        if (!insideBounds || changesWallCollision(type)) {
+            return { walls: [], levelSplit: null, blocks: this.#createCoreTest(from, to, levelSplit) };
+        }
+
+        const walls = [];
+        for (const level of levels) {
+            const end = levelSplit ? ((level === from) ? "attacker" : "target") : undefined;
+            for (const edge of level.edges.getEdges(area, { includeOuterBounds: false })) {
+                const wall = (edge.type === "wall") ? readEdge(edge, type) : null;
+                if (wall) walls.push({ ...wall, end });
+            }
+        }
+        const hasSurfaces = levels.some(level => scene.getSurfaces({ type, level }).length);
+        const blocks = hasSurfaces ? (a, b) => {
+            const split = levelSplit ? levelSplitAt(a.elevation, b.elevation, levelSplit) : 1;
+            return this.#crossesSurface(a, b, from, to, split) ? "total" : "none";
+        } : null;
+        return { walls, levelSplit, blocks };
+    }
+
+    /**
+     * Whether a line crosses a surface: of the attacker's Level up to `split`, of the target's Level from there on.
+     * @returns {boolean}
+     */
+    #crossesSurface(a, b, from, to, split) {
+        const options = { type: this.#settings.wallType, mode: "any" };
+        return this.#scene.testSurfaceCollision(a, b, { ...options, tMin: 0, tMax: split, level: from })
+            || this.#scene.testSurfaceCollision(a, b, { ...options, tMin: split, tMax: 1, level: to });
+    }
+
+    /**
+     * Core's collision test as a blocker: once per cover the scene's walls give, with a boundary shape whose
+     * `_includeEdge(a, b)` picks the walls. It gets an edge's own endpoints, which identify the edge.
+     * @param {Level} from
+     * @param {Level} to
+     * @param {object|null} levelSplit
+     * @returns {(a: Position, b: Position) => CoverLevel}
+     */
+    #createCoreTest(from, to, levelSplit) {
+        const scene = this.#scene;
+        const { wallType: type } = this.#settings;
+        scene.initializeEdges();
+        const choices = new Map();
+        for (const level of new Set([from, to])) {
+            for (const edge of level.edges.values()) {
+                const cover = (edge.type === "wall") ? getWallCover(edge.object) : null;
+                if (cover) choices.set(edge.a, cover);
+            }
+        }
+        const present = new Set(choices.values());
+        const tests = COVER.KEYS.toReversed().filter(cover => (cover === "total") || ((cover !== "none") && present.has(cover)));
+        const filters = new Map(tests.map(cover => {
+            const shape = scene.dimensions.rect.clone();
+            shape._includeEdge = a => (choices.get(a) ?? "total") === cover;
+            return [cover, shape];
+        }));
+        const backend = CONFIG.Canvas.polygonBackends[type];
+        return (a, b) => {
+            const split = levelSplit ? levelSplitAt(a.elevation, b.elevation, levelSplit) : 1;
+            if (this.#crossesSurface(a, b, from, to, split)) return "total";
+            const origin = { x: a.x, y: a.y, elevation: a.elevation, ...getWallHeightBounds(a.elevation, b.elevation) };
+            const collides = (cover, level, tMin, tMax) => (tMin < tMax) && backend.testCollision(origin, b, {
+                type, mode: "any", level, tMin, tMax, edgeTypes: { source: false }, useThreshold: true,
+                source: { level: from, object: { elevation: a.elevation }, origin },
+                boundaryShapes: choices.size ? [filters.get(cover)] : []
+            });
+            return tests.find(cover => collides(cover, from, 0, split) || collides(cover, to, split, 1)) ?? "none";
+        };
+    }
+
+    /**
      * Prisms of the creatures that can block a Cover Line. Left out: attacker and target, allies (setting), creatures
      * outside the area, the attacker's or target's mount, and prisms that contain the attacker's vision origin.
      * @param {PIXI.Rectangle} area
-     * @returns {OccluderPrism[]}
+     * @returns {PrismData[]}
      */
     #collectCreaturePrisms(area) {
         const { ignoreFriendly } = this.#settings;
         const attackerId = this.#attacker?.id;
         const targetId = this.#target?.id;
         const { x, y } = this.#attacker.getCenterPoint?.() ?? this.#attacker;
-        const z = this.#attackerVisionElevation * this.#distancePixels;
+        const z = this.#attackerVisionElevation;
         const prisms = [];
         for (const td of this.#scene.tokens) {
             if ((td.id === attackerId) || (td.id === targetId)) continue;
@@ -267,43 +327,43 @@ export default class CoverEvaluation {
             if (riders.length && (riders.includes(attackerId) || riders.includes(targetId))) continue;
             const prism = this.#buildCreaturePrism(td);
             if (prism.maxZ <= prism.minZ) continue;
-            if ((z >= prism.minZ) && (z <= prism.maxZ) && prism.polygon.contains(x, y)) continue;
+            if ((z >= prism.minZ) && (z <= prism.maxZ) && polygonContains(prism.points, x, y)) continue;
             prisms.push(prism);
-            this.#debugShapes?.occluders.push(polygonToPoints(prism.polygon));
+            this.#debugShapes?.occluders.push(polygonToPoints(prism));
         }
         return prisms;
     }
 
     /**
-     * The enabled Cover Obstacle behaviors whose region can lie on a line, with their result for the pair.
+     * The enabled Cover Obstacle behaviors whose region can lie on a line.
      * @param {PIXI.Rectangle} area
-     * @returns {{ obstacle: object, tokenResult: object|null, attackerInside: boolean }[]}
+     * @returns {ObstacleData[]}
      */
-    #collectRegionObstacles(area) {
-        const result = [];
+    #collectObstacles(area) {
+        const obstacles = [];
         for (const region of this.#scene.regions) {
             const behaviors = region.behaviors.filter(b => !b.disabled && (b.type === COVER_OBSTACLE_TYPE));
-            if (!behaviors.length) continue;
-            if (!region.bounds.intersects(area)) continue;
-            for (const b of behaviors) {
-                const { result: tokenResult, attackerInside } = b.system.evaluateTokens(this.#attacker, this.#target);
-                if (tokenResult && !tokenResult.blocked) continue;
-                result.push({ obstacle: b.system, tokenResult, attackerInside });
+            if (!behaviors.length || !region.bounds.intersects(area)) continue;
+            const flat = !Number.isFinite(region.elevation.bottom) && !Number.isFinite(region.elevation.top);
+            for (const { system } of behaviors) {
+                const { result, attackerInside } = system.evaluateTokens(this.#attacker, this.#target);
+                if (result) {
+                    if (result.blocked) obstacles.push({ cover: result.cover });
+                } else obstacles.push({ flat, test: (a, b) => system.blocksLine(a, b, { attackerInside }).cover });
             }
         }
-        return result;
+        return obstacles;
     }
 
     /**
-     * The 3D prism of a creature in canvas pixels.
+     * The space of a creature and its height range.
      * @param {TokenDocument} td
-     * @returns {OccluderPrism}
+     * @returns {PrismData}
      */
     #buildCreaturePrism(td) {
         const { insetOccluder } = this.#settings;
-        const elevation = Number(td.elevation ?? 0);
-        const minZ = elevation * this.#distancePixels;
-        const maxZ = (elevation + getCreatureHeight(td)) * this.#distancePixels;
+        const minZ = Number(td.elevation ?? 0);
+        const maxZ = minZ + getCreatureHeight(td);
         const { x, y } = td.getCenterPoint();
         let polygon;
         if (this.#scene.grid.isGridless) {
@@ -328,7 +388,8 @@ export default class CoverEvaluation {
                 return { x: p.x - ((dx / length) * insetOccluder), y: p.y - ((dy / length) * insetOccluder) };
             }));
         }
-        return { polygon, bounds: polygon.getBounds(), minZ, maxZ };
+        const { left, right, top, bottom } = polygon.getBounds();
+        return { points: polygon.points, bounds: { left, right, top, bottom }, minZ, maxZ };
     }
 
     /**
@@ -421,178 +482,31 @@ export default class CoverEvaluation {
             && ((p.elevation === undefined) || !level.parent.testSurfaceCollision(origin, p, options)));
         return kept.length ? kept : originPoint();
     }
-
-    /* -------------------------------------------- */
-    /*  Rating                                      */
-    /* -------------------------------------------- */
-
-    /**
-     * Rate the Cover Lines from one attacker corner to the corners of one target sample.
-     * @param {Position} aCorner
-     * @param {Position[]} targetCorners
-     * @returns {{ coverLevel: number, reachable: number, segs: object[], clear: boolean }}
-     */
-    #rateCorner(aCorner, targetCorners) {
-        const { filteredTargetPoints } = this.#settings;
-        const { threshold, total } = this.#lines;
-        let halfLines = 0;
-        let threeQuartersLines = 0;
-        let totalCoverLines = 0;
-        const segs = [];
-
-        for (const tCorner of targetCorners) {
-            const { lineCover, probes, nonWallTotal } = this.#getTargetCover(aCorner, tCorner);
-            if (lineCover === "half") halfLines += 1;
-            else if (lineCover === "threeQuarters") threeQuartersLines += 1;
-            else if (lineCover === "total") {
-                threeQuartersLines += 1;
-                totalCoverLines += 1;
-            }
-            segs.push({
-                lineCover, nonWallTotal, a: aCorner, b: tCorner, blocked: lineCover !== "none",
-                probes: this.#debugShapes ? probes : null
-            });
-        }
-
-        const missingLines = Math.max(0, total - targetCorners.length);
-        if (filteredTargetPoints === "blocked") {
-            threeQuartersLines += missingLines;
-            totalCoverLines += missingLines;
-        }
-        const dynamic = filteredTargetPoints === "dynamic";
-        const activeLines = dynamic ? targetCorners.length : total;
-        const threeQuartersThreshold = dynamic ? Math.max(1, Math.floor(targetCorners.length * 0.75)) : threshold;
-
-        const reachable = Math.max(0, activeLines - halfLines - threeQuartersLines);
-        let coverLevel = ((halfLines + threeQuartersLines) >= 1) ? 1 : 0;
-        if (threeQuartersLines >= threeQuartersThreshold) coverLevel = 2;
-        if (totalCoverLines >= activeLines) coverLevel = 3;
-        return { coverLevel, reachable, segs, clear: (coverLevel === 0) && (activeLines === total) };
-    }
-
-    /**
-     * Cover of one Cover Line, probing the heights of the target.
-     * @param {Position} aCorner
-     * @param {Position} tCorner
-     * @returns {{ lineCover: CoverLevel, probes: object[], nonWallTotal: boolean }}
-     */
-    #getTargetCover(aCorner, tCorner) {
-        const probes = [];
-        const coverAt = fraction => {
-            const tPoint = { ...tCorner, elevation: this.#targetBottom + (this.#targetHeight * fraction) };
-            const { cover, blocker } = this.#getLineCover(aCorner, tPoint);
-            probes.push({ fraction, cover, blocker });
-            return cover;
-        };
-        const lineCover = this.#targetHeight ? resolveHeightCover(coverAt) : coverAt(0.5);
-        const nonWallTotal = (lineCover === "total") && probes.some(p => (p.cover === "total") && (p.blocker !== "wall"));
-        return { lineCover, probes, nonWallTotal };
-    }
-
-    /**
-     * Cover the occluders give a line ending at one point of the target.
-     * @param {Position} aCorner
-     * @param {Position} tPoint
-     * @returns {{ cover: CoverLevel, blocker: "creature"|"region"|"wall"|null }}
-     */
-    #getLineCover(aCorner, tPoint) {
-        const { creatureCover, wallCover } = this.#settings;
-        const from = { x: aCorner.x, y: aCorner.y, z: this.#attackerVisionElevation * this.#distancePixels };
-        const to = { x: tPoint.x, y: tPoint.y, z: tPoint.elevation * this.#distancePixels };
-
-        let cover = "none";
-        let blocker = null;
-        if (this.#prisms.length) {
-            const minX = Math.min(from.x, to.x);
-            const maxX = Math.max(from.x, to.x);
-            const minY = Math.min(from.y, to.y);
-            const maxY = Math.max(from.y, to.y);
-            for (const prism of this.#prisms) {
-                const b = prism.bounds;
-                if ((b.right < minX) || (b.x > maxX) || (b.bottom < minY) || (b.y > maxY)) continue;
-                if (segIntersectsPolygonPrism(from, to, prism)) {
-                    cover = creatureCover;
-                    blocker = "creature";
-                    break;
-                }
-            }
-        }
-
-        for (const { obstacle, tokenResult, attackerInside } of this.#regionObstacles) {
-            if (cover === "total") break;
-            const result = tokenResult ?? obstacle.blocksLine(aCorner, tPoint, { attackerInside });
-            if (result.blocked && (COVER.ORDER[result.cover] > COVER.ORDER[cover])) {
-                cover = result.cover;
-                blocker = "region";
-            }
-        }
-
-        if (COVER.ORDER[cover] < COVER.ORDER[wallCover]) {
-            const fromWalls = this.#getWallCover(aCorner, tPoint);
-            if (COVER.ORDER[fromWalls] > COVER.ORDER[cover]) {
-                cover = fromWalls;
-                blocker = "wall";
-            }
-        }
-        return { cover, blocker };
-    }
-
-    /**
-     * Cover the walls give a line: walls without a choice give the default wall cover (Total, Three-Quarters for an
-     * attacker that ignores walls), walls with a choice give their choice, capped by the default.
-     * @param {Position} a
-     * @param {Position} b
-     * @returns {CoverLevel}
-     */
-    #getWallCover(a, b) {
-        const { wallCover, wallType } = this.#settings;
-        const overrides = this.#wallOverrides;
-        if (this.#wallsBlock(a, b, { type: wallType, filter: overrides?.filters.default })) return wallCover;
-        for (const level of overrides?.levels ?? []) {
-            if (!this.#wallsBlock(a, b, { type: wallType, filter: overrides.filters[level] })) continue;
-            return (COVER.ORDER[level] < COVER.ORDER[wallCover]) ? level : wallCover;
-        }
-        return "none";
-    }
-
-    /**
-     * Whether walls or surfaces block the segment between two points.
-     * @param {Position} a
-     * @param {Position} b
-     * @param {object} [options]
-     * @param {string} [options.type="sight"]       Wall restriction type, "sight" or "move".
-     * @param {number[]} [options.elevations]       Further elevations the line has to span (original Wall Height).
-     * @param {PIXI.Rectangle} [options.filter]     Boundary shape whose `_includeEdge` picks the walls to test.
-     * @returns {boolean}
-     */
-    #wallsBlock(a, b, { type = "sight", elevations = [], filter } = {}) {
-        const { levels } = this.#scene;
-        const source = {
-            level: levels.get(a.level?.id ?? a.level),
-            object: { elevation: a.elevation },
-            origin: { x: a.x, y: a.y, elevation: a.elevation, ...getWallHeightBounds(a.elevation, b.elevation, ...elevations) }
-        };
-        const test = {
-            level: levels.get(b.level?.id ?? b.level),
-            point: { x: b.x, y: b.y, elevation: b.elevation }
-        };
-        const config = { type, edgeTypes: { source: false }, useThreshold: true };
-        if (filter) config.boundaryShapes = [filter];
-        return foundry.canvas.perception.DetectionMode._testCollision(source, test, config);
-    }
-
-    /**
-     * @param {CoverLevel} cover
-     * @param {object[]} segs
-     * @returns {CoverResult}
-     */
-    #toResult(cover, segs) {
-        const bonus = COVER.BONUS[cover] ?? null;
-        return this.#debugShapes ? { bonus, cover, debugTokenShapes: this.#debugShapes, debugSegments: segs } : { bonus, cover };
-    }
 }
 
 /* -------------------------------------------- */
+
+/**
+ * A wall edge as plain data, or null when it doesn't block the type.
+ * @param {Edge} edge
+ * @param {string} type  "move" or "sight".
+ * @returns {WallData|null}
+ */
+function readEdge(edge, type) {
+    const sense = edge[type];
+    const { NONE, LIMITED, PROXIMITY } = CONST.EDGE_SENSE_TYPES;
+    if (sense === NONE) return null;
+    const distance = (sense >= PROXIMITY) ? edge.threshold?.[type] : 0;
+    const range = getWallHeightRange(edge.object);
+    return {
+        ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y,
+        cover: getWallCover(edge.object) ?? "total",
+        direction: edge.direction ?? 0,
+        limited: sense === LIMITED,
+        threshold: distance ? { distance, proximity: sense === PROXIMITY } : null,
+        minZ: range?.bottom, maxZ: range?.top
+    };
+}
 
 /**
  * A token's vision elevation with prone mode applied to its height above the base elevation.
@@ -606,97 +520,11 @@ function resolveVisionElevation(doc) {
 }
 
 /**
- * Cover of a line from the heights of the target at which it is blocked.
- * @param {(fraction: number) => CoverLevel} coverAt
- * @returns {CoverLevel}
- */
-function resolveHeightCover(coverAt) {
-    let strongest = 0;
-    const levelAt = fraction => {
-        const level = COVER.ORDER[coverAt(fraction)];
-        strongest = Math.max(strongest, level);
-        return level;
-    };
-    const isBlocked = fraction => levelAt(fraction) > 0;
-    const toCover = level => COVER.KEYS[Math.min(level, strongest)];
-
-    if (!isBlocked(0.5)) return "none";
-    const upper = isBlocked(0.75);
-    const lower = isBlocked(0.25);
-    if (!upper && !lower) return "none";
-    if (!upper) return isBlocked(0) ? toCover(1) : "none";
-    if (!lower) return isBlocked(1) ? toCover(1) : "none";
-
-    const bottom = levelAt(0);
-    const top = levelAt(1);
-    if (bottom && top) return toCover((Math.min(bottom, top) === COVER.ORDER.total) ? 3 : 2);
-    if (bottom || top || isBlocked(0.15) || isBlocked(0.85)) return toCover(2);
-    return toCover(1);
-}
-
-/**
- * @param {PIXI.Polygon} polygon
+ * @param {{ points: number[] }} polygon
  * @returns {{ x: number, y: number }[]}
  */
-export function polygonToPoints(polygon) {
+function polygonToPoints(polygon) {
     const points = [];
     for (let i = 0; i < polygon.points.length; i += 2) points.push({ x: polygon.points[i], y: polygon.points[i + 1] });
     return points;
-}
-
-/**
- * Whether a 3D segment intersects a vertically extruded polygon: clip it to the prism's elevation band, then test
- * the remaining 2D segment against the polygon.
- * @param {{ x: number, y: number, z: number }} p
- * @param {{ x: number, y: number, z: number }} q
- * @param {OccluderPrism} prism
- * @returns {boolean}
- */
-function segIntersectsPolygonPrism(p, q, { polygon, minZ, maxZ }) {
-    let a = p;
-    let b = q;
-    if (p.z !== q.z) {
-        const t1 = (minZ - p.z) / (q.z - p.z);
-        const t2 = (maxZ - p.z) / (q.z - p.z);
-        const tLo = Math.max(0, Math.min(t1, t2));
-        const tHi = Math.min(1, Math.max(t1, t2));
-        if (tLo > tHi) return false;
-        a = { x: Math.mix(p.x, q.x, tLo), y: Math.mix(p.y, q.y, tLo) };
-        b = { x: Math.mix(p.x, q.x, tHi), y: Math.mix(p.y, q.y, tHi) };
-    } else if ((p.z < minZ) || (p.z > maxZ)) return false;
-
-    if (polygon.contains(a.x, a.y) || polygon.contains(b.x, b.y)) return true;
-    const pts = polygon.points;
-    for (let i = 0; i < pts.length; i += 2) {
-        const edgeA = { x: pts[i], y: pts[i + 1] };
-        const edgeB = { x: pts[(i + 2) % pts.length], y: pts[(i + 3) % pts.length] };
-        if (foundry.utils.lineSegmentIntersection(a, b, edgeA, edgeB)) return true;
-    }
-    return false;
-}
-
-/* -------------------------------------------- */
-
-/**
- * Boundary shapes that let core's collision test see only some walls of a scene with wall cover choices. A shape
- * covers the whole scene (its bounds don't narrow the test) and filters edges by their endpoints.
- * @param {Scene} scene
- * @returns {{ levels: string[], filters: Record<string, PIXI.Rectangle> }|null}
- */
-function buildWallOverrideFilters(scene) {
-    const overrides = getWallOverrides(scene);
-    if (!overrides) return null;
-    const present = new Set(overrides.values());
-    const filter = include => {
-        const shape = scene.dimensions.rect.clone();
-        shape._includeEdge = (a, b) => include(edgeCover(overrides, a, b));
-        return shape;
-    };
-    const filters = {
-        default: filter(cover => cover === undefined),
-        los: filter(cover => (cover === undefined) || (cover === "total"))
-    };
-    const levels = WALL_COVER_LEVELS.filter(level => (level !== "none") && present.has(level));
-    for (const level of levels) filters[level] = filter(cover => cover === level);
-    return { levels, filters };
 }

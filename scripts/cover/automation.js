@@ -2,11 +2,13 @@
  * Feature: Cover Automation
  * Description: Works out cover when an attack or a Dexterity saving throw is rolled: the target AC or the save bonus
  *              includes it, the roll dialog notes it (with a menu to change it for this roll), the target gets the
- *              cover condition, and a save against Total Cover is stopped. Clears the conditions on turn change or
- *              movement.
+ *              cover condition once the roll is made, and a save against Total Cover is stopped. Clears the conditions
+ *              on turn change or movement.
  *
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's cover-automation)
  * @updated v14.1.2 (stores the scene's cover and the rules that changed it for the roll dialog note)
+ * @updated v14.3.0 (conditions are set when the roll is made, not when its dialog opens or changes; movement clears them
+ *          outside combat too; saves against an unknown source ignore conditions of earlier rolls)
  * @updated v14.0.1 (always clears on turn change, end of combat and movement in combat; no settings)
  *
  * Changes from Simple Cover 5e:
@@ -15,8 +17,6 @@
  *   no cover at all when the user viewed another scene).
  * - Attacker and save tokens are found as documents, so rolls work on scenes the user doesn't view.
  * - Changing the attack mode in the dialog updates the target AC of the roll being built too.
- * - The roll dialog asks the GM to change a cover condition only when the cover selection changed (it asked for
- *   every target on every change of the form, e.g. toggling advantage).
  * - Steps aside only when midi-qol has another module calculate cover (see integrations/modules.js).
  */
 import { COVER, COVER_TARGETS_PATH } from "../constants.js";
@@ -25,10 +25,16 @@ import { getCover, getCoverForTargets } from "../api.js";
 import { isMidiCoverActive } from "../integrations/modules.js";
 import { isDefeatedToken } from "../utils/tokens.js";
 import { applyDialogCoverOverride } from "../apps/roll-dialog.js";
-import { clearSystemCoverEffects, setCoverStatus } from "./status.js";
+import { clearCover, getActorCoverStates, hasAutomaticCover, setCoverConditions } from "./status.js";
 
 /** Range units of areas that start at the caster. */
 const SELF_UNITS = new Set(["self", "touch", "special"]);
+
+/**
+ * Per pending roll (its message configuration): the cover its targets get as a condition once it's rolled.
+ * @type {WeakMap<object, Map<string, string>>}
+ */
+const pendingCovers = new WeakMap();
 
 /** Shape types whose `x` / `y` is the area's point of origin. */
 const ORIGIN_SHAPES = new Set(["cone", "line", "circle", "ellipse", "ring"]);
@@ -52,6 +58,7 @@ export function initAutomation() {
     Hooks.on("moveToken", onMoveToken);
     Hooks.on("dnd5e.preRollAttack", onPreRollAttack);
     Hooks.on("dnd5e.preRollSavingThrow", onPreRollSavingThrow);
+    Hooks.on("dnd5e.postAttackRollConfiguration", onPostAttackRollConfiguration);
     Hooks.on("dnd5e.postSavingThrowRollConfiguration", onPostSavingThrowRollConfiguration);
     Hooks.on("dnd5e.buildAttackRollConfig", onBuildAttackRollConfig);
     Hooks.on("dnd5e.buildSavingThrowRollConfig", onBuildSavingThrowRollConfig);
@@ -62,17 +69,21 @@ export function initAutomation() {
 /* -------------------------------------------- */
 
 /**
+ * Hooks combatTurnChange and deleteCombat: clear the scene of the combat.
  * @param {Combat} combat
  */
 async function onCombatChange(combat) {
     if (!game.users.activeGM?.isSelf || !rollAutomationEnabled(combat)) return;
-    await clearSystemCoverEffects(combat);
+    await clearCover(combat.scene ?? combat.combatants.find(c => c.token)?.token?.parent ?? canvas?.scene);
 }
 
-async function onMoveToken() {
-    const combat = game.combats?.active;
-    if (!combat || !game.users.activeGM?.isSelf || !rollAutomationEnabled(combat)) return;
-    await clearSystemCoverEffects(combat);
+/**
+ * Hook moveToken: cover worked out before the movement no longer holds, in combat or not.
+ * @param {TokenDocument} token
+ */
+async function onMoveToken(token) {
+    if (!game.users.activeGM?.isSelf || !rollAutomationEnabled()) return;
+    await clearCover(token.parent);
 }
 
 /* -------------------------------------------- */
@@ -137,6 +148,43 @@ function setCoverTarget(message, actor, cover, result = null) {
 }
 
 /**
+ * Remember the cover condition an actor gets when the roll is made.
+ * @param {object} message
+ * @param {Actor} actor
+ * @param {string} cover
+ */
+function setPendingCover(message, actor, cover) {
+    if (!message) return;
+    let covers = pendingCovers.get(message);
+    if (!covers) pendingCovers.set(message, covers = new Map());
+    covers.set(actor.uuid, cover);
+}
+
+/**
+ * The roll is made: set the cover conditions. A cancelled dialog has no rolls and sets none.
+ * @param {BasicRoll[]} rolls
+ * @param {object} message
+ */
+function commitPendingCovers(rolls, message) {
+    const covers = pendingCovers.get(message);
+    pendingCovers.delete(message);
+    if (covers?.size && rolls?.length) void setCoverConditions(covers);
+}
+
+/**
+ * A Dexterity saving throw against something unknown: a cover condition left from an earlier roll says nothing about
+ * it, so its bonus is taken out. Cover set by hand and cover from other effects stay.
+ * @param {object} rollConfig
+ * @param {Actor} actor
+ */
+function dropAutomaticCover(rollConfig, actor) {
+    if (!rollConfig?.data || !hasAutomaticCover(actor)) return;
+    // More than the conditions give: an effect sets the cover bonus itself
+    if ((actor.system.attributes?.ac?.cover ?? 0) > actor.coverBonus) return;
+    rollConfig.data.cover = COVER.BONUS[getActorCoverStates(actor).embeddedCover] ?? 0;
+}
+
+/**
  * Apply a cover bonus to a Dexterity saving throw roll configuration.
  * @param {object} rollConfig
  * @param {number|null} bonus
@@ -178,7 +226,7 @@ export function onPreRollAttack(config, dialog, message) {
         const targetActor = target?.actor;
         if (!targetActor) continue;
         const cover = result?.cover ?? "none";
-        void setCoverStatus(targetActor.uuid, cover);
+        setPendingCover(message, targetActor, cover);
         setAttackCoverBonus({
             config, message, targetActor, desiredBonus: result?.bonus ?? COVER.BONUS[cover], singleTarget: targets.length === 1
         });
@@ -198,6 +246,7 @@ function onBuildAttackRollConfig(app, config, formData) {
     if ((attackMode != null) && (attackMode !== app.config.attackMode)) {
         app.config.attackMode = attackMode;
         foundry.utils.setProperty(app.message, COVER_TARGETS_PATH, []);
+        pendingCovers.delete(app.message);
         onPreRollAttack(app.config, app, app.message);
         if (config.options && ("target" in app.config)) config.options.target = app.config.target;
         return;
@@ -205,12 +254,20 @@ function onBuildAttackRollConfig(app, config, formData) {
 
     const targets = app.message?.data?.system?.targets ?? [];
     for (const change of applyDialogCoverOverride(app, formData)) {
+        setPendingCover(app.message, change.targetActor, change.resolvedCover);
         setAttackCoverBonus({
             config: config.options, desiredBonus: change.resolvedBonus, message: app.message,
             singleTarget: targets.length === 1, targetActor: change.targetActor
         });
         if (change.resolvedBonus === null) app.config.target = null;
     }
+}
+
+/**
+ * Hook dnd5e.postAttackRollConfiguration: the attack is rolled, or its dialog was closed (no rolls).
+ */
+function onPostAttackRollConfiguration(rolls, config, dialog, message) {
+    commitPendingCovers(rolls, message);
 }
 
 /* -------------------------------------------- */
@@ -225,14 +282,19 @@ function onBuildAttackRollConfig(app, config, formData) {
  */
 function onBuildSavingThrowRollConfig(app, config, formData) {
     if (!rollAutomationEnabled()) return;
-    for (const change of applyDialogCoverOverride(app, formData)) setSaveCoverBonus(config, change.resolvedBonus, change.resolvedCover);
+    for (const change of applyDialogCoverOverride(app, formData)) {
+        setPendingCover(app.message, change.targetActor, change.resolvedCover);
+        setSaveCoverBonus(config, change.resolvedBonus, change.resolvedCover);
+    }
 }
 
 /**
- * Hook dnd5e.postSavingThrowRollConfiguration: Total Cover stops a Dexterity saving throw.
+ * Hook dnd5e.postSavingThrowRollConfiguration: set the cover condition; Total Cover stops a Dexterity saving
+ * throw.
  * @returns {false|void}
  */
-function onPostSavingThrowRollConfiguration(rolls, config) {
+function onPostSavingThrowRollConfiguration(rolls, config, dialog, message) {
+    commitPendingCovers(rolls, message);
     const totalCover = (config?.ability === "dex") && rolls?.some?.(roll => roll?.options?.[MODULE_ID]?.totalCover === true);
     if (!totalCover || !rollAutomationEnabled()) return;
     ui.notifications.info(_loc(COVER.HINT_KEYS.save.total));
@@ -249,18 +311,17 @@ export function onPreRollSavingThrow(config, dialog, message) {
     if (!rollAutomationEnabled() || (config.ability !== "dex")) return;
     const actor = config.subject;
     if (!actor) return;
+    const rollConfig = config.rolls?.[0];
     const targetToken = getSpeakerToken(message?.data?.speaker ?? ChatMessage.getSpeaker({ actor }));
-    if (!targetToken) return;
-
     const srcMsg = resolveSourceMessage(config, message);
     const activity = srcMsg?.getAssociatedActivity?.() ?? null;
-    if (!activity) return;
+    if (!targetToken || !activity) return dropAutomaticCover(rollConfig, actor);
     const sourceActor = srcMsg?.getAssociatedActor?.() ?? null;
     const source = getSpeakerToken(srcMsg?.speaker ?? (sourceActor ? ChatMessage.getSpeaker({ actor: sourceActor }) : null));
     const scene = source?.parent ?? targetToken.parent;
 
     const templateType = activity.target?.template?.type ?? "";
-    if ((templateType === "wall") || (templateType === "ring")) return;
+    if ((templateType === "wall") || (templateType === "ring")) return dropAutomaticCover(rollConfig, actor);
     const rangeUnits = activity.range?.units ?? "";
     const ignoreAoe = getSetting("ignoreAOECover");
 
@@ -277,12 +338,12 @@ export function onPreRollSavingThrow(config, dialog, message) {
     let cover = "none";
     let result = null;
     if (!forceNoCover) {
-        if (!attacker) return;
+        if (!attacker) return dropAutomaticCover(rollConfig, actor);
         result = getCover({ activity, attacker, includeEmbeddedCover: true, scene, target: targetToken });
         cover = result?.cover ?? "none";
     }
-    void setCoverStatus(actor.uuid, cover);
-    setSaveCoverBonus(config.rolls?.[0], forceNoCover ? 0 : COVER.BONUS[cover], cover);
+    setPendingCover(message, actor, cover);
+    setSaveCoverBonus(rollConfig, forceNoCover ? 0 : COVER.BONUS[cover], cover);
     setCoverTarget(message, actor, cover, result);
 }
 
@@ -303,9 +364,13 @@ function resolveAoEOrigin(activity, targetToken, source, scene) {
     const containing = regions.findLast(r => r.tokens.has(targetToken));
     if (!containing) return null;
 
-    const shape = containing.shapes?.[0];
-    const point = (ORIGIN_SHAPES.has(shape?.type) && Number.isFinite(shape.x) && Number.isFinite(shape.y))
-        ? { x: shape.x, y: shape.y }
+    // An activity with several areas (Meteor Swarm) puts them in one region: the one closest to the token is its own
+    const center = targetToken.getCenterPoint();
+    const origins = containing.shapes
+        .filter(s => !s.hole && ORIGIN_SHAPES.has(s.type) && Number.isFinite(s.x) && Number.isFinite(s.y))
+        .map(({ x, y }) => ({ x, y, distance: Math.hypot(x - center.x, y - center.y) }));
+    const point = origins.length
+        ? origins.reduce((best, origin) => ((origin.distance < best.distance) ? origin : best))
         : containing.bounds.center;
     const bottom = containing.elevation?.bottom;
     return {

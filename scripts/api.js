@@ -14,12 +14,14 @@
  * An attacker can be a token, a token document, or a position `{ x, y, elevation?, level?, disposition? }`.
  *
  * @introduced v14.0.0
+ * @updated v14.3.0 (engine results come from the shared cache, cover/cache.js)
  */
 import { clearCoverDebug, drawCoverDebug } from "./canvas/debug.js";
 import { getTokenTokenDistance } from "./canvas/distance.js";
 import { changeTokenShapes } from "./canvas/token-shape.js";
 import { COVER } from "./constants.js";
 import { MODULE_ID, getSetting } from "./context.js";
+import { evaluatePair } from "./cover/cache.js";
 import CoverEvaluation from "./cover/evaluation.js";
 import { getActivityRollData, ignoresCover } from "./cover/rules.js";
 import { getActorCoverStates } from "./cover/status.js";
@@ -98,9 +100,8 @@ function draw(result, los) {
  * @returns {{ result: object, los: object }}
  */
 function evaluateTargetCover(attackerDoc, targetDoc, scene, { debug, activity, attackMode, includeEmbeddedCover, rollData }) {
-    const evaluation = new CoverEvaluation(attackerDoc, targetDoc, scene, { debug });
-    const result = evaluation.evaluateCover();
-    const los = evaluation.los ?? { hasLOS: true, targetLosPoints: [] };
+    const { los: tested, ...result } = evaluatePair(attackerDoc, targetDoc, scene, { debug });
+    const los = tested ?? { hasLOS: true, targetLosPoints: [] };
     let cover = result.cover ?? "none";
     let bonus = result.bonus;
 

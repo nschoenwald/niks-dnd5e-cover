@@ -1,5 +1,22 @@
 # Changelog
 
+## [14.3.0] - 2026-12-22
+### Changed
+- **Cover Conditions**: Set once, when the roll is made. Opening or cancelling a roll dialog, or changing the cover in it, no longer changes conditions.
+- **Cover set by hand**: Cover conditions you set yourself (e.g. in the token HUD) now count for rolls and stay until you remove them, also when the turn changes or tokens move. The **Remove Cover Effects** button still removes them. Conditions left over from an older version count as set by hand; that button clears them.
+- **Clearing Cover**: Cover the module set is now also removed when a token moves outside of combat.
+- **Cover Engine**: Much faster, above all between large creatures. The hover label and rolls share their results.
+
+### Fixed
+- **Total Cover**: A target completely behind a wall no longer gets only Half or Three-Quarters Cover when a wall also cuts off a corner of its space.
+- **Cover Conditions**: Players' attacks now set the condition while the GM is viewing another scene.
+- **Dexterity saves from the sheet**: No longer include cover left over from an earlier roll.
+- **Ignores Cover**: The item property no longer ignores Total Cover.
+- **Cover per wall**: Walls lying exactly on top of each other no longer share one Cover choice.
+- **Hover Label**: Refreshes when an effect is switched on or off, an item is equipped or a token's disposition changes.
+- **Areas of effect**: With several areas from one spell (Meteor Swarm), cover is measured from the area closest to the target.
+- **Rolls on another scene**: Floors and ceilings of the scene you are viewing no longer count.
+
 ## [14.2.0] - 2026-12-16
 ### Added
 - **Silent Cover Conditions**: New setting, on by default. Cover conditions the module sets or removes no longer show scrolling text such as "+(Half Cover)" over the token. Cover conditions set by hand still do.

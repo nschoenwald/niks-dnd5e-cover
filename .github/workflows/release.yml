@@ -33,6 +33,9 @@ jobs:
           find scripts -name '*.js' -print0 | xargs -0 -n1 node --check
           jq empty module.json
 
+      - name: Run tests
+        run: node --test tests/*.test.mjs
+
       - name: Update module.json download URL
         run: |
           jq --arg url "https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.VERSION }}/module.zip" '.download = $url' module.json > tmp.json && mv tmp.json module.json

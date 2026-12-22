@@ -22,8 +22,9 @@ When you roll an attack against your targets, or a creature rolls a Dexterity sa
 - **Saving throws.** Cover is measured from the caster, or for a placed area (cone, line, sphere…) from its point of origin when **No Cover from Areas of Effect** lets areas use cover. Areas that target a space, walls and rings get no cover. Total Cover stops a Dexterity saving throw with a notice.
 - **Roll dialog.** A **Cover** note per target shows the result, with a row of buttons (None, Half, Three Quarters, Total) to change it for this roll (**Cover Notes in Roll Dialogs**: off, only when there is cover, or always). When a feat, item or effect changed the cover, the note says so ("Half Cover on the scene, changed by Spell Sniper"), also when it took the cover away.
 - **Cover Change Indicators.** The GM sees a warning icon on the chat card when a roller changed the cover in the dialog.
-- **Cover conditions.** The target gets dnd5e's Half, Three-Quarters or Total Cover condition. Players' rolls ask the GM to set it, so a GM has to be connected; a player can only change the cover of creatures they own or target. **Silent Cover Conditions** (on by default) keeps these changes from showing scrolling text such as "+(Half Cover)" over the token; cover conditions set by hand still show it.
-- **Clearing.** The conditions are removed from every token of the scene when the combat turn changes, the encounter ends, or a token moves during combat. The **Remove Cover Effects** button in the Token controls clears them on demand (GM).
+- **Cover conditions.** When the roll is made, the target gets dnd5e's Half, Three-Quarters or Total Cover condition; a cancelled roll sets none. Cover conditions set by hand count like other cover and are left alone. Players' rolls ask the GM to set it, so a GM has to be connected; a player can only change the cover of creatures they own or target. **Silent Cover Conditions** (on by default) keeps these changes from showing scrolling text such as "+(Half Cover)" over the token; cover conditions set by hand still show it.
+- **Clearing.** The conditions the module set are removed from every token of the scene when the combat turn changes, the encounter ends, or a token moves. The **Remove Cover Effects** button in the Token controls removes all cover conditions of the scene on demand, also those set by hand (GM).
+- **Other Dexterity saves**, e.g. from the character sheet, have no known source: they ignore cover left from an earlier roll, but include cover set by hand or by other effects.
 - **Only in Combat** limits all of this to running encounters. **No Cover from Areas of Effect** skips cover for all areas (default), only for areas cast at range, or for none.
 
 With **Cover Automation** off (Simple Cover's Library Mode), nothing happens on rolls; other modules and macros can still ask for cover through the [API](#for-other-modules). When midi-qol calculates cover with another module (its Cover Calculation set to anything but None or dnd5e status), the automation steps aside on its own.
@@ -48,7 +49,7 @@ Walls that block movement give cover (**Walls That Give Cover**: or walls that b
 
 The module traces Cover Lines from the attacker corner with the clearest view to each corner of the target: 4 on square grids, 6 on hex grids, 8 for round tokens on gridless scenes. One blocked line gives Half Cover; 3 of 4, 4 of 6 or 6 of 8 give Three-Quarters Cover. Lines run in 3D and are tested at several heights of the target: a blocker has to hide at least half of the target's height for Half Cover and three quarters for Three-Quarters Cover (PHB 2024).
 
-- **Corners Behind Walls**: how target corners that the token's own movement can't reach (e.g. a token pressed against a wall) count: as clear (default), left out when other corners are free (Dynamic), or as blocked.
+- **Corners Behind Walls**: how target corners that the token's own movement can't reach (e.g. a token pressed against a wall) count: as clear (default), left out when other corners are free (Dynamic), or as blocked. When every corner that can be reached is behind Total Cover, the target has Total Cover with each of them.
 - **Attacker / Target / Blocking Creature Inset**: how far the corners are moved inward, so lines that only graze a wall end or a creature's edge don't count.
 
 ## Gridless Scenes
@@ -71,7 +72,7 @@ With Nik's DnD5e Tweaks' **Armor Class on Hover**, the cover icon moves into the
 After the geometry, rules can lower or skip the cover:
 
 - **Built in.** Sharpshooter (ranged weapon attacks), Spell Sniper (spell attacks) and Sacred Flame ignore Half and Three-Quarters Cover. An equipped and attuned Wand of the War Mage ignores Half Cover on spell attacks. Items are recognised by their identifier.
-- **Ignore Cover** item property: the item's attacks ignore Half and Three-Quarters Cover.
+- **Ignore Cover** item property: the item's attacks and saves ignore Half and Three-Quarters Cover, not Total Cover.
 - **Active Effect changes.** **Reduce Target's Cover** (on the attacker) and **Increase Own Cover** (on the target) change cover by 1 to 3 steps for attacks, saving throws or both, optionally only for some cover levels or when a roll data condition holds (`@niks-dnd5e-cover.cover` is the cover being changed).
 - Simple Cover's deprecated actor flags still work; the GM gets a notice naming the actors that use them.
 

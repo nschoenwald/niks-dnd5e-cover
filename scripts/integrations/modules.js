@@ -3,8 +3,10 @@
  *
  * - Rideable / Nik's Rideable: a mount doesn't block the lines of its own riders, or lines aimed at them.
  * - Wall Height (the original, id "wall-height"): its height check reads the `b` / `t` bounds of the vision source,
- *   so the cover engine passes the elevation range of the line. Nik's Wall Height needs nothing: it wraps core's
- *   collision test and checks heights with the elevated points this module already passes.
+ *   so the cover engine uses core's collision test and passes the elevation range of the line.
+ * - Nik's Wall Height: the engine reads its height flags with the walls.
+ * - Limits, Monk's Wall Enhancement: they change core's collision test, so the engine uses it instead of the walls
+ *   (Monk's only on scenes with its one-way doors option).
  * - Hide NPC Names / Nik's Hide NPC Names: the roll dialog's cover note uses the hidden name.
  * - midi-qol: when its cover calculation is on, midi owns cover and this module's automation steps aside.
  *
@@ -45,12 +47,34 @@ export function isWallHeightActive() {
     return isActive("wall-height");
 }
 
+/** Modules that change which walls core's collision test finds, beyond what the walls' own data says. */
+const COLLISION_MODULES = ["wall-height", "limits"];
+
 /**
- * Whether wall collisions can depend on the elevation of a line: with either Wall Height module.
+ * Whether walls have to be tested with core's collision test, because a module changes it. Monk's Wall Enhancement
+ * only does while the viewed scene has its one-way doors option on (it reads the flag of `canvas.scene`).
+ * @param {string} type  Wall restriction type.
  * @returns {boolean}
  */
-export function wallsDependOnElevation() {
-    return isActive("wall-height") || isActive("niks-wall-height");
+export function changesWallCollision(type) {
+    const monksWalls = "monks-wall-enhancement";
+    return COLLISION_MODULES.some(isActive)
+        || (isActive(monksWalls) && Boolean(canvas?.scene?.flags?.[monksWalls]?.["use-one-way-door"]))
+        || (CONFIG.Canvas.polygonBackends[type] !== foundry.canvas.geometry.ClockwiseSweepPolygon);
+}
+
+/**
+ * The height range Nik's Wall Height gives a wall, or null: a line that crosses the wall from `bottom` (included) to
+ * `top` (excluded) is blocked. Same rules as its `getWallHeight`.
+ * @param {WallDocument} wall
+ * @returns {{ bottom: number, top: number }|null}
+ */
+export function getWallHeightRange(wall) {
+    const flags = isActive("niks-wall-height") ? wall?.flags?.["niks-wall-height"] : null;
+    if (!flags) return null;
+    const bottom = Number.isFinite(flags.bottom) ? flags.bottom : -Infinity;
+    const top = Number.isFinite(flags.top) ? flags.top : Infinity;
+    return (top < bottom) ? null : { bottom, top };
 }
 
 /**

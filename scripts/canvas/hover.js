@@ -6,6 +6,8 @@
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's canvas/hover)
  * @updated v14.1.1 (the label is only rebuilt when its content or place changes)
  * @updated v14.1.3 (`data-ndc-cover` on the label: the cover level, for Armor Class on Hover)
+ * @updated v14.3.0 (shares its results with the rolls; refreshes when effects are switched, items equipped or
+ *          dispositions changed)
  *
  * The label is a `.waypoint-label.hover-distance-label` in `#hud #measurement`, positioned with `--position-x`,
  * `--position-y`, `--transformX`, `--transformY` and `--ui-scale`, 16px (× UI scale) from the token, with the cover
@@ -14,13 +16,14 @@
  *
  * Changes from Simple Cover 5e:
  * - The label is built directly, not from core's template: no async render, no stale labels from overlapping hovers.
- * - Results are cached per attacker/target pair until a token, wall, region or actor changes.
+ * - Cover comes from the shared cache (cover/cache.js), which also tells when labels have to be refreshed.
  * - Labels refresh when any token moves, a door opens or closes, or a token's conditions change (Simple Cover only
  *   refreshed when the selected or a targeted token moved).
  */
 import { COVER } from "../constants.js";
 import { getSetting } from "../context.js";
 import { getCover } from "../api.js";
+import { onCoverInvalidated } from "../cover/cache.js";
 import { getTokenTokenDistance } from "./distance.js";
 
 /** Space between the token's edge and the label, in pixels × UI scale (Armor Class on Hover relies on it). */
@@ -29,8 +32,8 @@ const TOKEN_GAP = 16;
 /** @type {Map<string, HTMLElement>} Labels by token id. */
 const labels = new Map();
 
-/** @type {Map<string, { cover: string, distance: number|null }>} Results by "attacker|target". */
-const cache = new Map();
+/** Token changes that are part of a movement: the label waits for the end of its animation instead. */
+const MOVEMENT_KEYS = new Set(["_id", "x", "y", "elevation", "_movementHistory", "_regions", "_stats"]);
 
 const refreshAllDebounced = foundry.utils.debounce(() => refreshTargetLabels(), 50);
 
@@ -45,11 +48,16 @@ function hoverMode() {
 }
 
 /**
- * Forget every cached result and refresh the labels.
+ * Refresh the labels after a change that can alter cover or distance.
+ * @param {string|null} hook  The hook of the change, or null for a setting.
+ * @param {any[]} args
  */
-export function invalidateHover() {
-    cache.clear();
-    if (labels.size || canvas?.tokens?.hover) refreshAllDebounced();
+async function onInvalidated(hook, args) {
+    if (hook === "canvasTearDown") return;
+    if ((hook === "updateToken") && Object.keys(args[1] ?? {}).every(key => MOVEMENT_KEYS.has(key))) return;
+    if (!labels.size && !canvas?.tokens?.hover) return;
+    if (hook === "moveToken") await args[1]?.animation?.ended;
+    refreshAllDebounced();
 }
 
 /* -------------------------------------------- */
@@ -67,32 +75,11 @@ export function initHover() {
         const label = labels.get(token.id);
         if (flags.refreshVisibility && label) setVisible(label, token.visible);
     });
-    Hooks.on("moveToken", async (document, movement) => {
-        cache.clear();
-        if (!labels.size && !canvas?.tokens?.hover) return;
-        await movement?.animation?.ended;
-        refreshAllDebounced();
-    });
-    Hooks.on("deleteToken", td => {
-        removeLabel(td.id);
-        invalidateHover();
-    });
-    for (const hook of ["createToken", "createWall", "deleteWall", "createRegion", "updateRegion", "deleteRegion",
-        "createRegionBehavior", "updateRegionBehavior", "deleteRegionBehavior", "createActiveEffect",
-        "deleteActiveEffect"]) {
-        Hooks.on(hook, () => invalidateHover());
-    }
-    Hooks.on("updateWall", () => invalidateHover());
-    Hooks.on("updateToken", (td, changes) => {
-        if (["hidden", "width", "height", "shape", "depth", "level"].some(k => k in changes)) invalidateHover();
-    });
-    Hooks.on("updateActor", (actor, changes) => {
-        if (foundry.utils.hasProperty(changes, "system.attributes.hp") || ("statuses" in changes)) invalidateHover();
-    });
+    Hooks.on("deleteToken", td => removeLabel(td.id));
+    onCoverInvalidated(onInvalidated);
     Hooks.on("canvasTearDown", () => {
         for (const label of labels.values()) label.remove();
         labels.clear();
-        cache.clear();
     });
 }
 
@@ -128,27 +115,6 @@ function getLabelSource(token) {
 }
 
 /**
- * Cover and distance of a pair, cached.
- * @param {Token} source
- * @param {Token} token
- * @param {string} mode
- * @returns {{ cover: string, distance: number|null }}
- */
-function measure(source, token, mode) {
-    const key = `${source.id}|${token.id}`;
-    let entry = cache.get(key);
-    if (!entry) {
-        const result = getCover({ attacker: source, target: token, scene: token.scene, debug: false, includeEmbeddedCover: true });
-        entry = { cover: result?.cover ?? "none", distance: undefined };
-        cache.set(key, entry);
-    }
-    if ((mode === "coverAndDistance") && (entry.distance === undefined)) {
-        entry.distance = getTokenTokenDistance(source.document, token.document);
-    }
-    return entry;
-}
-
-/**
  * Show, refresh or remove the label of one token.
  * @param {Token} token
  */
@@ -158,9 +124,10 @@ function refreshTokenLabel(token) {
     const source = (mode === "off") ? null : getLabelSource(token);
     if (!source) return removeLabel(token.id);
 
-    const { cover, distance } = measure(source, token, mode);
+    const cover = getCover({ attacker: source, target: token, scene: token.scene, debug: false, includeEmbeddedCover: true })?.cover ?? "none";
+    const distance = (mode === "coverAndDistance") ? getTokenTokenDistance(source.document, token.document) : null;
     const showCover = cover !== "none";
-    const showDistance = (mode === "coverAndDistance") && Number.isFinite(distance);
+    const showDistance = Number.isFinite(distance);
     const hud = document.querySelector("#hud #measurement");
     if ((!showCover && !showDistance) || !hud) return removeLabel(token.id);
 
