@@ -1,7 +1,7 @@
 // Tests of the cover geometry, without Foundry: node --test tests/*.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { levelSplitAt, polygonContains, rateCover, resolveHeightCover, testLineOfSight } from "../scripts/cover/geometry.js";
+import { levelSplitAt, polygonContains, rateCover, resolveHeightCover, spannedLevels, testLineOfSight } from "../scripts/cover/geometry.js";
 
 /** Corners of a 100px space, as the engine builds them for a square grid. */
 const space = (x, y, inset = 2) => [
@@ -148,6 +148,14 @@ test("height rules: half needs half of the height, three-quarters three quarters
     assert.equal(blockedUpTo(0.5), "half");
     assert.equal(blockedUpTo(0.8), "threeQuarters");
     assert.equal(blockedUpTo(1), "total");
+});
+
+test("spannedLevels: both ends and the Levels between them", () => {
+    const [cellar, ground, first, roof] = [-10, 0, 10, 20].map(base => ({ elevation: { base } }));
+    const all = [cellar, ground, first, roof];
+    assert.deepEqual([...spannedLevels(ground, ground, all)], [ground]);
+    assert.deepEqual(new Set(spannedLevels(roof, ground, all)), new Set([roof, ground, first]));
+    assert.deepEqual(new Set(spannedLevels(cellar, ground, all)), new Set([cellar, ground]));
 });
 
 test("polygonContains", () => {

@@ -1,5 +1,19 @@
 # Changelog
 
+## [14.4.0] - 2026-12-25
+
+Takes over the fixes of Simple Cover 5e 2.3.2 that also applied here.
+
+### Added
+- **For other modules**: A note added to a roll dialog can be removed again (`removeDialogNote`).
+
+### Fixed
+- **Effects that give cover**: Active Effects that change the cover bonus of the Armor Class now count as Half or Three-Quarters Cover for attacks, Dexterity saves and the hover label.
+- **Dexterity saves**: Cover set by hand or by effects now also counts against spells that target a space and areas that weren't placed on the scene. **No Cover from Areas of Effect** still ignores all cover.
+- **Cover Obstacle regions**: Only give cover on the levels of the attacker and the target and those between them.
+- **Attack rolls**: With a living and a defeated target, the roll is no longer shown as a hit or miss against the living one only.
+- **Notes in roll dialogs**: Secret text in notes from other modules is only shown to the GM, and such notes can be added to a dialog that is already open.
+
 ## [14.3.0] - 2026-12-22
 ### Changed
 - **Cover Conditions**: Set once, when the roll is made. Opening or cancelling a roll dialog, or changing the cover in it, no longer changes conditions.

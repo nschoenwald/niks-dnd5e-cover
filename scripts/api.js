@@ -7,7 +7,8 @@
  *   → `[{ target, result, los }]` (targets default to the user's targets)
  * - `getLOS(attacker, target, { scene }?)` → `{ hasLOS, targetLosPoints }`
  * - `getTokenTokenDistance(source, target)` → distance in scene units
- * - `setDialogNote(dialogConfig, { icon, label, hint, target?, cover? })`: a note in the next roll dialog
+ * - `setDialogNote(dialogConfig, { icon, label, hint, target?, cover? })`: a note in the roll dialog
+ * - `removeDialogNote(dialogConfig, target)`: remove the note set for a target
  * - `getLibraryMode()` / `setLibraryMode(enabled)`: Library Mode is Cover Automation switched off
  * - `changeTokenShapes({ scene? })`: give the tokens of gridless scenes the Gridless Token Shape (GM)
  *
@@ -15,6 +16,7 @@
  *
  * @introduced v14.0.0
  * @updated v14.3.0 (engine results come from the shared cache, cover/cache.js)
+ * @updated v14.4.0 (`removeDialogNote`)
  */
 import { clearCoverDebug, drawCoverDebug } from "./canvas/debug.js";
 import { getTokenTokenDistance } from "./canvas/distance.js";
@@ -147,6 +149,18 @@ export function setDialogNote(dialogConfig, note = {}) {
 }
 
 /**
+ * Remove a target's note from a roll dialog. An open dialog drops it the next time it renders.
+ * @param {object} dialogConfig  Dialog configuration (or the dialog).
+ * @param {string} target        The target the note was set with.
+ */
+export function removeDialogNote(dialogConfig, target) {
+    if (target == null) return;
+    const notes = dialogConfig?.options?.[MODULE_ID]?.notes;
+    const index = notes?.findIndex(note => note.target === String(target)) ?? -1;
+    if (index !== -1) notes.splice(index, 1);
+}
+
+/**
  * @param {TokenDocument|object} attackerDoc
  * @param {TokenDocument} targetDoc
  * @param {{ scene?: Scene }|null} [ctx]
@@ -171,6 +185,7 @@ export function createApi() {
         getLOS,
         getTokenTokenDistance,
         setDialogNote,
+        removeDialogNote,
         changeTokenShapes,
         getLibraryMode: () => !getSetting("enableCoverAutomation"),
         setLibraryMode: async (enabled) => {

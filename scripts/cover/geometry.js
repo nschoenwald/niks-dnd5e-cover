@@ -5,6 +5,7 @@
  *              it runs in Node (`tests/geometry.test.mjs`). `evaluation.js` collects the data from a scene.
  *
  * @introduced v14.3.0 (split from evaluation.js)
+ * @updated v14.4.0 (`spannedLevels`)
  *
  * Walls follow core's collision test (`ClockwiseSweepPolygon._testCollision`, mode "any"): line origin and end are
  * rounded, walls collinear with the origin or facing away are skipped, thresholds apply, and a limited wall blocks
@@ -359,6 +360,24 @@ function wallCoverAt(input, crossings, a, b) {
     }
     if (input.blocks && (order < ORDER.total)) order = Math.max(order, ORDER[input.blocks(a, b)]);
     return order;
+}
+
+/**
+ * The Levels a line between two Levels can pass: both ends and every Level whose base lies between theirs.
+ * @template {{ elevation: { base: number } }} L
+ * @param {L} from
+ * @param {L} to
+ * @param {Iterable<L>} levels  All Levels of the scene.
+ * @returns {Set<L>}
+ */
+export function spannedLevels(from, to, levels) {
+    const spanned = new Set([from, to]);
+    const low = Math.min(from.elevation.base, to.elevation.base);
+    const high = Math.max(from.elevation.base, to.elevation.base);
+    for (const level of levels) {
+        if ((level.elevation.base > low) && (level.elevation.base < high)) spanned.add(level);
+    }
+    return spanned;
 }
 
 /**

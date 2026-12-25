@@ -6,6 +6,7 @@
  * @introduced v14.0.0 (from Simple Cover 5e 2.3.1's roll-configuration-dialog)
  * @updated v14.1.2 (the note says when a feat, item or effect changed the cover; buttons instead of a menu)
  * @updated v14.3.0 (a changed selection only counts for the roll; automation.js sets the condition when it's made)
+ * @updated v14.4.0 (notes can be added to an open dialog; secrets in notes only show to the GM)
  */
 import { COVER, COVER_TARGETS_PATH, LANG } from "../constants.js";
 import { MODULE_ID } from "../context.js";
@@ -90,7 +91,7 @@ function getCoverChoices(selected) {
 async function prepareNote(note) {
     const icon = String(note?.icon ?? "");
     const isPath = icon.includes("/");
-    const enriched = await foundry.applications.ux.TextEditor.enrichHTML(String(note?.hint ?? ""), { secrets: true });
+    const enriched = await foundry.applications.ux.TextEditor.enrichHTML(String(note?.hint ?? ""), { secrets: game.user.isGM });
     const content = document.createElement("template");
     content.innerHTML = enriched.trim();
     const single = (content.content.childElementCount === 1) && (content.content.firstElementChild?.tagName === "P");
@@ -118,6 +119,18 @@ function onClickCoverChoice(event) {
         other.setAttribute("aria-pressed", String(active));
     }
     input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/**
+ * Hook dnd5e.preRoll: create the note list before the dialog opens. The options of an open dialog are frozen, so
+ * `api.setDialogNote` can only add to a list that already exists.
+ * @param {object} config
+ * @param {object} dialog  Dialog configuration.
+ */
+export function onPreRollDialogNotes(config, dialog) {
+    dialog.options ??= {};
+    dialog.options[MODULE_ID] ??= {};
+    dialog.options[MODULE_ID].notes ??= [];
 }
 
 /**

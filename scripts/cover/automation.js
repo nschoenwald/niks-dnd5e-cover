@@ -9,6 +9,8 @@
  * @updated v14.1.2 (stores the scene's cover and the rules that changed it for the roll dialog note)
  * @updated v14.3.0 (conditions are set when the roll is made, not when its dialog opens or changes; movement clears them
  *          outside combat too; saves against an unknown source ignore conditions of earlier rolls)
+ * @updated v14.4.0 (cover from effects or set by hand counts for saves that aren't measured on the scene; a defeated
+ *          second target no longer makes the roll compare with the living one only)
  * @updated v14.0.1 (always clears on turn change, end of combat and movement in combat; no settings)
  *
  * Changes from Simple Cover 5e:
@@ -25,6 +27,7 @@ import { getCover, getCoverForTargets } from "../api.js";
 import { isMidiCoverActive } from "../integrations/modules.js";
 import { isDefeatedToken } from "../utils/tokens.js";
 import { applyDialogCoverOverride } from "../apps/roll-dialog.js";
+import { ignoresCover } from "./rules.js";
 import { clearCover, getActorCoverStates, hasAutomaticCover, setCoverConditions } from "./status.js";
 
 /** Range units of areas that start at the caster. */
@@ -219,6 +222,8 @@ export function onPreRollAttack(config, dialog, message) {
     const targets = Array.from(game.user.targets).filter(t => t?.document && !isDefeatedToken(t));
     if (!targets.length) return;
 
+    // Counted like dnd5e does, with defeated targets: with several targets the roll has no target AC of its own
+    const singleTarget = message?.data?.system?.targets?.length === 1;
     const results = getCoverForTargets({
         activity, attackMode: config.attackMode, targets, attacker, includeEmbeddedCover: true, scene: attacker.parent
     });
@@ -228,7 +233,7 @@ export function onPreRollAttack(config, dialog, message) {
         const cover = result?.cover ?? "none";
         setPendingCover(message, targetActor, cover);
         setAttackCoverBonus({
-            config, message, targetActor, desiredBonus: result?.bonus ?? COVER.BONUS[cover], singleTarget: targets.length === 1
+            config, message, targetActor, desiredBonus: result?.bonus ?? COVER.BONUS[cover], singleTarget
         });
         setCoverTarget(message, targetActor, cover, result);
     }
@@ -326,24 +331,32 @@ export function onPreRollSavingThrow(config, dialog, message) {
     const ignoreAoe = getSetting("ignoreAOECover");
 
     let attacker = source;
-    let forceNoCover = Boolean(templateType)
+    // The setting ignores all cover; without a point to measure from, only the scene's cover is left out
+    const ignoreCover = Boolean(templateType)
         && ((ignoreAoe === "all") || ((ignoreAoe === "range") && !SELF_UNITS.has(rangeUnits)));
-    forceNoCover ||= (activity.target?.affects?.type ?? "") === "space";
-    if (!forceNoCover && templateType && !SELF_UNITS.has(rangeUnits)) {
+    let unmeasured = ignoreCover || ((activity.target?.affects?.type ?? "") === "space");
+    if (!unmeasured && templateType && !SELF_UNITS.has(rangeUnits)) {
         const origin = resolveAoEOrigin(activity, targetToken, source, scene);
         if (origin) attacker = origin;
-        else forceNoCover = true;
+        else unmeasured = true;
     }
 
     let cover = "none";
     let result = null;
-    if (!forceNoCover) {
+    if (!unmeasured) {
         if (!attacker) return dropAutomaticCover(rollConfig, actor);
         result = getCover({ activity, attacker, includeEmbeddedCover: true, scene, target: targetToken });
         cover = result?.cover ?? "none";
+    } else if (!ignoreCover) {
+        const { embeddedCover } = getActorCoverStates(actor);
+        if (embeddedCover !== "none") {
+            const ruled = ignoresCover(activity, embeddedCover, actor);
+            cover = ruled.cover;
+            result = { sceneCover: embeddedCover, coverSources: ruled.sources };
+        }
     }
     setPendingCover(message, actor, cover);
-    setSaveCoverBonus(rollConfig, forceNoCover ? 0 : COVER.BONUS[cover], cover);
+    setSaveCoverBonus(rollConfig, COVER.BONUS[cover], cover);
     setCoverTarget(message, actor, cover, result);
 }
 

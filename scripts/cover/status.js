@@ -9,6 +9,7 @@
  * @updated v14.2.0 (Silent Cover Conditions: no scrolling text for the conditions this module sets or removes)
  * @updated v14.3.0 (conditions are set once, when the roll is made, in one update for all targets; they're flagged, so
  *          conditions set by hand are kept and count)
+ * @updated v14.4.0 (effects that change the AC's cover bonus count as cover)
  *
  * Changes from Simple Cover 5e:
  * - The GM sets a cover condition for a player only on an actor the player owns or has targeted (Simple Cover set
@@ -49,12 +50,17 @@ function animateCoverChanges() {
 
 /**
  * The strongest cover an actor has from effects other than the cover conditions this module sets: a condition set
- * by hand, or an effect "Behind a Tower Shield" with the Three-Quarters Cover status.
+ * by hand, an effect "Behind a Tower Shield" with the Three-Quarters Cover status, or an effect that changes the
+ * cover bonus of the Armor Class (`system.attributes.ac.cover`; +2 to +4 is Half, +5 and more Three-Quarters Cover).
  * @param {Actor} actor
  * @returns {{ embeddedCover: string }}
  */
 export function getActorCoverStates(actor) {
-    let order = 0;
+    // `overrides` holds only what effects set: the cover conditions reach the bonus later, in dnd5e's data preparation
+    const bonus = Number(actor?.overrides?.system?.attributes?.ac?.cover) || 0;
+    let order = COVER.ORDER.none;
+    if (bonus >= COVER.BONUS.threeQuarters) order = COVER.ORDER.threeQuarters;
+    else if (bonus >= COVER.BONUS.half) order = COVER.ORDER.half;
     for (const effect of actor?.appliedEffects ?? []) {
         if (isAutomatic(effect) || !effect.statuses?.size) continue;
         if (effect.statuses.has(COVER.IDS.total)) return { embeddedCover: "total" };

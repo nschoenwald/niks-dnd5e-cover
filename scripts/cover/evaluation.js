@@ -8,6 +8,7 @@
  * @updated v14.1.0 (walls with a cover choice give that cover, see wall-cover.js)
  * @updated v14.3.0 (the math moved to geometry.js; walls are read once per evaluation instead of testing every probe
  *          with core's collision test)
+ * @updated v14.4.0 (Cover Obstacle regions only count on the Levels of attacker and target and those between)
  *
  * Walls: the edges in the box around attacker and target are read from the Levels of both. Heights of Nik's Wall
  * Height come with them. Core's own collision test (`blocks`) is only used where the edges don't tell everything:
@@ -26,7 +27,7 @@
 import { COVER, COVER_OBSTACLE_TYPE } from "../constants.js";
 import { getSetting } from "../context.js";
 import { changesWallCollision, getRiderIds, getWallHeightBounds, getWallHeightRange, ignoresWalls } from "../integrations/modules.js";
-import { polygonContains, levelSplitAt, rateCover, testLineOfSight } from "./geometry.js";
+import { polygonContains, levelSplitAt, rateCover, spannedLevels, testLineOfSight } from "./geometry.js";
 import { getWallCover } from "./wall-cover.js";
 import {
     applyProneMode, getCreatureHeight, getTokenExternalRadius, isBlockingCreatureToken, isEllipse
@@ -111,6 +112,15 @@ export default class CoverEvaluation {
      */
     get #level() {
         return ((this.#scene === canvas?.scene) ? canvas?.level : null) ?? this.#scene.initialLevel ?? null;
+    }
+
+    /**
+     * The Level an attacker or target is on.
+     * @param {TokenDocument|Position} doc
+     * @returns {Level|null}
+     */
+    #levelOf(doc) {
+        return this.#scene.levels.get(doc?.level?.id ?? doc?.level) ?? this.#level;
     }
 
     /** @type {{ threshold: number, total: number }} Cover Lines per attacker corner, and how many give ¾ cover. */
@@ -223,9 +233,8 @@ export default class CoverEvaluation {
     #collectWalls(area) {
         const scene = this.#scene;
         const { wallType: type } = this.#settings;
-        const levelOf = doc => scene.levels.get(doc?.level?.id ?? doc?.level) ?? this.#level;
-        const from = levelOf(this.#attacker);
-        const to = levelOf(this.#target);
+        const from = this.#levelOf(this.#attacker);
+        const to = this.#levelOf(this.#target);
         const levels = (from === to) ? [from] : [from, to];
         const rangeOf = level => [level.elevation.bottom, level.elevation.top];
         const levelSplit = (levels.length > 1) ? { from: rangeOf(from), to: rangeOf(to) } : null;
@@ -335,15 +344,18 @@ export default class CoverEvaluation {
     }
 
     /**
-     * The enabled Cover Obstacle behaviors whose region can lie on a line.
+     * The enabled Cover Obstacle behaviors whose region can lie on a line: inside the area, and on the Level of the
+     * attacker, of the target, or one between them.
      * @param {PIXI.Rectangle} area
      * @returns {ObstacleData[]}
      */
     #collectObstacles(area) {
         const obstacles = [];
+        const levels = [...spannedLevels(this.#levelOf(this.#attacker), this.#levelOf(this.#target), this.#scene.levels)];
         for (const region of this.#scene.regions) {
             const behaviors = region.behaviors.filter(b => !b.disabled && (b.type === COVER_OBSTACLE_TYPE));
             if (!behaviors.length || !region.bounds.intersects(area)) continue;
+            if (!levels.some(level => region.includedInLevel(level))) continue;
             const flat = !Number.isFinite(region.elevation.bottom) && !Number.isFinite(region.elevation.top);
             for (const { system } of behaviors) {
                 const { result, attackerInside } = system.evaluateTokens(this.#attacker, this.#target);

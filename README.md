@@ -19,10 +19,10 @@ https://github.com/nschoenwald/niks-dnd5e-cover/releases/latest/download/module.
 When you roll an attack against your targets, or a creature rolls a Dexterity saving throw, the module works out cover:
 
 - **Attacks.** Each target gets its own result. Its AC in the chat card includes the cover bonus (+2 Half, +5 Three-Quarters); with one target, the roll's target AC does too. Changing the attack mode in the roll dialog works cover out again.
-- **Saving throws.** Cover is measured from the caster, or for a placed area (cone, line, sphere…) from its point of origin when **No Cover from Areas of Effect** lets areas use cover. Areas that target a space, walls and rings get no cover. Total Cover stops a Dexterity saving throw with a notice.
+- **Saving throws.** Cover is measured from the caster, or for a placed area (cone, line, sphere…) from its point of origin when **No Cover from Areas of Effect** lets areas use cover. Areas that target a space, walls, rings and areas not placed on the scene get no cover from the scene, only cover set by hand or by effects. Total Cover stops a Dexterity saving throw with a notice.
 - **Roll dialog.** A **Cover** note per target shows the result, with a row of buttons (None, Half, Three Quarters, Total) to change it for this roll (**Cover Notes in Roll Dialogs**: off, only when there is cover, or always). When a feat, item or effect changed the cover, the note says so ("Half Cover on the scene, changed by Spell Sniper"), also when it took the cover away.
 - **Cover Change Indicators.** The GM sees a warning icon on the chat card when a roller changed the cover in the dialog.
-- **Cover conditions.** When the roll is made, the target gets dnd5e's Half, Three-Quarters or Total Cover condition; a cancelled roll sets none. Cover conditions set by hand count like other cover and are left alone. Players' rolls ask the GM to set it, so a GM has to be connected; a player can only change the cover of creatures they own or target. **Silent Cover Conditions** (on by default) keeps these changes from showing scrolling text such as "+(Half Cover)" over the token; cover conditions set by hand still show it.
+- **Cover conditions.** When the roll is made, the target gets dnd5e's Half, Three-Quarters or Total Cover condition; a cancelled roll sets none. Cover conditions set by hand count like other cover and are left alone, and so do effects that change the cover bonus of the Armor Class (+2 to +4 is Half, +5 and more Three-Quarters Cover). Players' rolls ask the GM to set it, so a GM has to be connected; a player can only change the cover of creatures they own or target. **Silent Cover Conditions** (on by default) keeps these changes from showing scrolling text such as "+(Half Cover)" over the token; cover conditions set by hand still show it.
 - **Clearing.** The conditions the module set are removed from every token of the scene when the combat turn changes, the encounter ends, or a token moves. The **Remove Cover Effects** button in the Token controls removes all cover conditions of the scene on demand, also those set by hand (GM).
 - **Other Dexterity saves**, e.g. from the character sheet, have no known source: they ignore cover left from an earlier roll, but include cover set by hand or by other effects.
 - **Only in Combat** limits all of this to running encounters. **No Cover from Areas of Effect** skips cover for all areas (default), only for areas cast at range, or for none.
@@ -43,7 +43,7 @@ Walls that block movement give cover (**Walls That Give Cover**: or walls that b
 
 **Cover per wall.** The wall configuration has a **Cover** choice under Restrictions: Default (Total Cover), No Cover, Half, Three-Quarters or Total Cover. A portcullis set to Three-Quarters Cover gives Three-Quarters Cover to a target behind it; a line that also crosses an ordinary wall still gets Total Cover. The wall still has to block what Walls That Give Cover is set to, and an open door gives no cover. Walls set below Total Cover don't count when checking whether the attacker can see the target.
 
-**Cover Obstacle regions.** Add the Cover Obstacle behavior to a region for terrain that is neither a wall nor a creature: it blocks Cover Lines up to the cover it is set to give, can ignore targets of chosen sizes or creature types, and has an **Interior Block Distance** for creatures inside it (0 always blocks, a larger value blocks once attacker and target are farther apart, Infinite never). An attacker inside the region is covered by the interior rule up to where its line leaves the region.
+**Cover Obstacle regions.** Add the Cover Obstacle behavior to a region for terrain that is neither a wall nor a creature: it blocks Cover Lines up to the cover it is set to give, can ignore targets of chosen sizes or creature types, and has an **Interior Block Distance** for creatures inside it (0 always blocks, a larger value blocks once attacker and target are farther apart, Infinite never). An attacker inside the region is covered by the interior rule up to where its line leaves the region. On scenes with levels, a region only counts when it is on the level of the attacker or the target, or on one between them.
 
 ## Cover Engine
 
@@ -101,7 +101,8 @@ Roll data conditions that use `@simplecover5e.cover` keep working. Macros only n
 - `getCover({ attacker, target, scene?, activity?, attackMode?, includeEmbeddedCover?, debug? })` → `{ cover, bonus }`
 - `getCoverForTargets({ attacker, targets?, … })` → `[{ target, result, los }]` (targets default to the user's)
 - `getLOS(attacker, target)`, `getTokenTokenDistance(source, target)`
-- `setDialogNote(dialogConfig, { icon, label, hint, target?, cover? })`: a note in the next roll dialog
+- `setDialogNote(dialogConfig, { icon, label, hint, target?, cover? })`: a note in the roll dialog, also in one that is already open (it shows the next time the dialog renders)
+- `removeDialogNote(dialogConfig, target)`: removes the note set for that target
 - `getLibraryMode()` / `setLibraryMode(enabled)`, `changeTokenShapes({ scene? })`
 
 The attacker can also be a position `{ x, y, elevation?, level?, disposition? }`. Cover is one of `none`, `half`, `threeQuarters`, `total`; the bonus is null for Total Cover.

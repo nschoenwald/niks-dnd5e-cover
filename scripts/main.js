@@ -11,11 +11,12 @@
  * @introduced v14.0.0
  * @updated v14.1.0 (wall cover choice)
  * @updated v14.3.0 (shared cover cache)
+ * @updated v14.4.0 (note list of roll dialogs)
  */
 import { createApi } from "./api.js";
 import { onRenderChatMessage } from "./apps/chat-message.js";
 import CoverObstacleRegionBehaviorConfig from "./apps/region-behavior-config.js";
-import { onRenderRollConfigurationDialog } from "./apps/roll-dialog.js";
+import { onPreRollDialogNotes, onRenderRollConfigurationDialog } from "./apps/roll-dialog.js";
 import { clearCoverDebug } from "./canvas/debug.js";
 import { initHover } from "./canvas/hover.js";
 import { onPreCreateToken, onTokenShapeSettingChange } from "./canvas/token-shape.js";
@@ -126,6 +127,7 @@ Hooks.once("init", () => {
     Hooks.on("getSceneControlButtons", onGetSceneControlButtons);
     Hooks.on("preCreateToken", onPreCreateToken);
     Hooks.on("canvasReady", clearCoverDebug);
+    Hooks.on("dnd5e.preRoll", onPreRollDialogNotes);
     Hooks.on("renderRollConfigurationDialog", onRenderRollConfigurationDialog);
     Hooks.on("dnd5e.renderChatMessage", onRenderChatMessage);
     game.modules.get(MODULE_ID).api = createApi();
